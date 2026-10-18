@@ -416,3 +416,38 @@ export async function adminDeleteUserAttendanceAction(userId: string) {
   }
 }
 
+/**
+ * Fetch attendance records for a specific student attendee (used on /profile)
+ */
+export async function getAttendeeAttendanceAction(userId: string) {
+  try {
+    const supabaseAdmin = getSupabaseAdmin();
+    const { data: attendanceList, error } = await supabaseAdmin
+      .from('event_attendance')
+      .select(`
+        id,
+        event_id,
+        scanned_at,
+        events (
+          id,
+          title,
+          event_date,
+          location,
+          type
+        )
+      `)
+      .eq('user_id', userId)
+      .order('scanned_at', { ascending: false });
+
+    if (error) {
+      console.error('Error fetching attendee attendance:', error);
+      return [];
+    }
+
+    return attendanceList || [];
+  } catch (err) {
+    console.error('getAttendeeAttendanceAction exception:', err);
+    return [];
+  }
+}
+

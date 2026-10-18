@@ -17,10 +17,9 @@ import {
   Terminal,
 } from 'lucide-react';
 import { getCurrentUserProfile, logoutUserAction } from '@/app/actions/userAuth';
+import { getAttendeeAttendanceAction } from '@/app/actions/attendance';
 import { AttendeeQrPass } from '@/components/features/AttendeeQrPass';
 import { SignOutButton } from '@/components/features/SignOutButton';
-import { createServerClient } from '@supabase/ssr';
-import { cookies } from 'next/headers';
 
 export const revalidate = 0;
 
@@ -31,37 +30,8 @@ export default async function StudentProfilePage() {
     redirect('/auth');
   }
 
-  // Fetch Attendance records for this user
-  const cookieStore = cookies();
-  const supabase = createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-    {
-      cookies: {
-        getAll() {
-          return cookieStore.getAll();
-        },
-        setAll() {},
-      },
-    }
-  );
-
-  const { data: attendanceList } = await supabase
-    .from('event_attendance')
-    .select(`
-      id,
-      event_id,
-      scanned_at,
-      events (
-        id,
-        title,
-        event_date,
-        location,
-        type
-      )
-    `)
-    .eq('user_id', profile.id)
-    .order('scanned_at', { ascending: false });
+  // Fetch Attendance records for this decoupled user
+  const attendanceList = await getAttendeeAttendanceAction(profile.id);
 
   return (
     <div className="min-h-screen py-16 sm:py-20 px-4 sm:px-6 lg:px-8">

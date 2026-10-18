@@ -32,8 +32,11 @@ export async function updateSession(request: NextRequest) {
     }
   )
 
-  // Protect admin routes
-  if (request.nextUrl.pathname.startsWith('/ops/console')) {
+  // Protect admin and scanner routes
+  if (
+    request.nextUrl.pathname.startsWith('/ops/console') ||
+    request.nextUrl.pathname.startsWith('/ops/scanner')
+  ) {
     const {
       data: { user },
     } = await supabase.auth.getUser()

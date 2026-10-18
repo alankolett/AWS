@@ -36,10 +36,12 @@ CREATE TABLE IF NOT EXISTS public.event_attendance (
 ALTER TABLE public.event_attendance ENABLE ROW LEVEL SECURITY;
 
 -- Policy: Authenticated users can view their own event attendance records
+DROP POLICY IF EXISTS "Users can view own attendance" ON public.event_attendance;
 CREATE POLICY "Users can view own attendance" ON public.event_attendance
     FOR SELECT USING (auth.uid() = user_id);
 
 -- Policy: Admins and team members can view all attendance
+DROP POLICY IF EXISTS "Admins and Members can view all attendance" ON public.event_attendance;
 CREATE POLICY "Admins and Members can view all attendance" ON public.event_attendance
     FOR SELECT USING (
         EXISTS (
@@ -49,6 +51,7 @@ CREATE POLICY "Admins and Members can view all attendance" ON public.event_atten
     );
 
 -- Policy: Admins and team members can record attendance scans
+DROP POLICY IF EXISTS "Admins and Members can record attendance" ON public.event_attendance;
 CREATE POLICY "Admins and Members can record attendance" ON public.event_attendance
     FOR INSERT WITH CHECK (
         EXISTS (
@@ -58,6 +61,7 @@ CREATE POLICY "Admins and Members can record attendance" ON public.event_attenda
     );
 
 -- Policy: Admins have full access to manage attendance
+DROP POLICY IF EXISTS "Admins have full control over attendance" ON public.event_attendance;
 CREATE POLICY "Admins have full control over attendance" ON public.event_attendance
     FOR ALL USING (
         EXISTS (

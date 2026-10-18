@@ -7,6 +7,7 @@ import { notFound } from 'next/navigation';
 import { Calendar, MapPin, User, ExternalLink, FileText, Video, Github, Layers, CheckCircle2, Globe, ShieldCheck, Lock } from 'lucide-react';
 import Link from 'next/link';
 import { cleanEventDescription, isOnlineEvent } from '@/lib/utils';
+import { getCurrentUserProfile } from '@/app/actions/userAuth';
 
 const BannerGenerator = dynamic(
   () => import('@/components/features/BannerGenerator'),
@@ -47,17 +48,9 @@ export default async function EventDetailPage({ params }: { params: { eventId: s
     return notFound();
   }
 
-  // Check student authentication session
-  const { data: { user } } = await supabase.auth.getUser();
-  let userProfile: any = null;
-  if (user) {
-    const { data: profile } = await supabase
-      .from('attendee_users')
-      .select('full_name, avatar_url, branch, year, builder_id, college')
-      .eq('id', user.id)
-      .maybeSingle();
-    userProfile = profile;
-  }
+  // Check student authentication session (independent attendee session)
+  const userProfile = await getCurrentUserProfile();
+  const user = userProfile ? { email: userProfile.email } : null;
 
   // Per-event banner studio visibility check (controlled per-event via Admin Console)
   const isBannerStudioEnabled = !event.tags?.includes('HIDE_BANNER') && event.show_banner_generator !== false;

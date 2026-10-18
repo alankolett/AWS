@@ -5,8 +5,8 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Menu, X, User, QrCode, LogOut, ShieldCheck } from 'lucide-react';
 import { AwsLogo } from '@/components/common/AwsLogo';
-import { createClient } from '@/lib/infrastructure/supabase/client';
 import { SignOutButton } from '@/components/features/SignOutButton';
+import { getStudentSessionAction } from '@/app/actions/userAuth';
 
 export const TopHeader: React.FC = () => {
   const pathname = usePathname();
@@ -22,58 +22,34 @@ export const TopHeader: React.FC = () => {
   const [authLoading, setAuthLoading] = useState(true);
 
   useEffect(() => {
-    const supabase = createClient();
+    let isMounted = true;
 
     async function checkUser() {
       try {
-        const {
-          data: { user },
-        } = await supabase.auth.getUser();
-
-        if (user) {
-          const { data: attendee, error } = await supabase
-            .from('attendee_users')
-            .select('id, full_name, avatar_url, builder_id')
-            .eq('id', user.id)
-            .maybeSingle();
-
-          if (attendee && !error) {
-            setCurrentUser({
-              id: user.id,
-              name: attendee.full_name || 'Builder',
-              avatarUrl: attendee.avatar_url || undefined,
-              builderId: attendee.builder_id || undefined,
-            });
+        const session = await getStudentSessionAction();
+        if (isMounted) {
+          if (session.authenticated && session.user) {
+            setCurrentUser(session.user);
           } else {
-            // Not a normal attendee user (e.g. ops admin or incomplete account)
             setCurrentUser(null);
           }
-        } else {
-          setCurrentUser(null);
         }
       } catch (err) {
-        console.warn('TopHeader auth check error:', err);
-        setCurrentUser(null);
+        console.warn('TopHeader session check error:', err);
+        if (isMounted) {
+          setCurrentUser(null);
+        }
       } finally {
-        setAuthLoading(false);
+        if (isMounted) {
+          setAuthLoading(false);
+        }
       }
     }
 
     checkUser();
 
-    const {
-      data: { subscription },
-    } = supabase.auth.onAuthStateChange((event, session) => {
-      if (event === 'SIGNED_OUT' || !session?.user) {
-        setCurrentUser(null);
-        setAuthLoading(false);
-      } else {
-        checkUser();
-      }
-    });
-
     return () => {
-      subscription.unsubscribe();
+      isMounted = false;
     };
   }, [pathname]);
 

@@ -1,11 +1,19 @@
 'use server';
 
+import crypto from 'crypto';
 import { createServerClient } from '@supabase/ssr';
 import { createClient } from '@supabase/supabase-js';
 import { cookies } from 'next/headers';
 import { revalidatePath } from 'next/cache';
 import { generateAttendanceToken } from '@/lib/cryptoToken';
 import { AttendeeUser } from '@/lib/types';
+import {
+  ATTENDEE_COOKIE_NAME,
+  hashPassword,
+  verifyPassword,
+  signAttendeeSession,
+  verifyAttendeeSession,
+} from '@/lib/attendeeAuth';
 
 function getSupabase() {
   const cookieStore = cookies();
@@ -93,7 +101,8 @@ export async function checkBuilderIdAvailabilityAction(builderId: string, exclud
 
 /**
  * Public Student / Attendee Account Registration
- * Saves strictly to `attendee_users` table; never touches `profiles` (team/admin table).
+ * Saves strictly to `attendee_users` table; never touches `profiles` or `auth.users` (team/admin table).
+ * Stores separate passwords in `password_hash` column.
  */
 export async function registerStudentAction(formData: FormData) {
   try {
@@ -139,8 +148,20 @@ export async function registerStudentAction(formData: FormData) {
       return { error: idCheck.error || 'Invalid or duplicate AWS Builder ID.' };
     }
 
-    // 2. Upload Pre-Cropped 1:1 Profile Photo using service role client (no active session required)
     const supabaseAdmin = getSupabaseAdmin();
+
+    // 2. Check if this email already exists in attendee_users
+    const { data: existingAttendee } = await supabaseAdmin
+      .from('attendee_users')
+      .select('id')
+      .eq('email', email)
+      .maybeSingle();
+
+    if (existingAttendee) {
+      return { error: 'An account with this email address already exists in the student directory. Please Sign In.' };
+    }
+
+    // 3. Upload Pre-Cropped 1:1 Profile Photo using service role client
     let avatarUrl = '';
     if (avatarFile && avatarFile.size > 0) {
       try {
@@ -172,49 +193,12 @@ export async function registerStudentAction(formData: FormData) {
       }
     }
 
-    // 3. Create or Link User in Supabase Auth via Admin Client
-    let userId = '';
+    // 4. Generate Completely Independent UUID and Hash Password
+    // NEVER touches auth.users or auth.admin.createUser, completely eliminating admin password overwrites
+    const userId = crypto.randomUUID();
+    const passwordHash = hashPassword(password);
 
-    const { data: newUser, error: createError } = await supabaseAdmin.auth.admin.createUser({
-      email,
-      password,
-      email_confirm: true,
-      user_metadata: {
-        account_type: 'attendee',
-        full_name: fullName,
-        builder_id: builderId,
-        college: effectiveCollege,
-      },
-    });
-
-    if (newUser?.user) {
-      userId = newUser.user.id;
-    } else if (createError) {
-      // Check if this email already exists in attendee_users
-      const { data: existingAttendee } = await supabaseAdmin
-        .from('attendee_users')
-        .select('id')
-        .eq('email', email)
-        .maybeSingle();
-
-      if (existingAttendee) {
-        return { error: 'An account with this email address already exists. Please Sign In.' };
-      }
-
-      // If email exists in auth.users (e.g. a chapter member registering as an attendee user),
-      // link their attendee profile to their existing auth ID and update password
-      const { data: listData } = await supabaseAdmin.auth.admin.listUsers();
-      const existingAuth = listData?.users?.find((u) => u.email?.toLowerCase() === email);
-
-      if (existingAuth) {
-        userId = existingAuth.id;
-        await supabaseAdmin.auth.admin.updateUserById(userId, { password });
-      } else {
-        return { error: createError?.message || 'Failed to create student account.' };
-      }
-    }
-
-    // 4. Generate Asymmetric-Style Cryptographic Attendance QR Token
+    // 5. Generate Cryptographic Attendance QR Token
     const qrSignature = await generateAttendanceToken({
       uid: userId,
       prn: prn || 'N/A',
@@ -223,10 +207,11 @@ export async function registerStudentAction(formData: FormData) {
       col: effectiveCollege,
     });
 
-    // 5. Insert strictly into `attendee_users` (Independent from `profiles`)
-    const { error: attendeeInsertError } = await supabaseAdmin.from('attendee_users').upsert({
+    // 6. Insert strictly into `attendee_users` (100% physically decoupled from `profiles` and `auth.users`)
+    const { error: attendeeInsertError } = await supabaseAdmin.from('attendee_users').insert({
       id: userId,
       email,
+      password_hash: passwordHash,
       full_name: fullName,
       college: effectiveCollege,
       prn: prn || null,
@@ -242,22 +227,29 @@ export async function registerStudentAction(formData: FormData) {
 
     if (attendeeInsertError) {
       console.error('Failed to create attendee_users record:', attendeeInsertError);
-      if (attendeeInsertError.code === 'PGRST205') {
-        return { error: "Database setup required: Please run the '20261018000002_separate_attendee_users_table.sql' migration in your Supabase SQL Editor." };
+      if (attendeeInsertError.code === '42703' || attendeeInsertError.code === '23503') {
+        return {
+          error: "Database setup required: Please run '20261018000003_decouple_attendee_users_auth.sql' in your Supabase SQL Editor.",
+        };
       }
-      return { error: 'Failed to record student credentials in user database.' };
+      return { error: attendeeInsertError.message || 'Failed to record student credentials in user database.' };
     }
 
-    // 6. Sign in the new user in client cookies
-    const supabase = getSupabase();
-    await supabase.auth.signInWithPassword({
-      email,
-      password,
+    // 7. Establish independent student session cookie
+    const cookieStore = cookies();
+    const sessionToken = signAttendeeSession({ id: userId, email });
+    cookieStore.set(ATTENDEE_COOKIE_NAME, sessionToken, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'lax',
+      path: '/',
+      maxAge: 30 * 24 * 60 * 60,
     });
 
     revalidatePath('/', 'layout');
     revalidatePath('/auth');
     revalidatePath('/profile');
+    revalidatePath('/events');
 
     return { success: true, userId, qrSignature };
   } catch (err: any) {
@@ -268,8 +260,8 @@ export async function registerStudentAction(formData: FormData) {
 
 /**
  * Public Student / Attendee Login
- * Strictly validates that the account exists in `attendee_users`.
- * Never mentions internal administrative portals or team roles to public users.
+ * Strictly validates against `attendee_users` using independent password hashing.
+ * Never touches `auth.users`, preserving team member and admin credentials.
  */
 export async function loginStudentAction(emailInput: string, passwordInput: string) {
   try {
@@ -280,33 +272,52 @@ export async function loginStudentAction(emailInput: string, passwordInput: stri
       return { error: 'Please enter both your email and password.' };
     }
 
-    const supabase = getSupabase();
-    const { data, error } = await supabase.auth.signInWithPassword({
-      email,
-      password,
-    });
-
-    if (error || !data.user) {
-      return { error: 'Invalid email or password. Please verify your credentials.' };
-    }
-
     const supabaseAdmin = getSupabaseAdmin();
 
     // Verify user exists in `attendee_users` table
     const { data: attendeeUser, error: attendeeFetchErr } = await supabaseAdmin
       .from('attendee_users')
       .select('*')
-      .eq('id', data.user.id)
+      .eq('email', email)
       .maybeSingle();
 
     if (attendeeFetchErr && attendeeFetchErr.code === 'PGRST205') {
-      return { error: "Database setup required: Please execute the '20261018000002_separate_attendee_users_table.sql' migration in your Supabase SQL Editor." };
+      return { error: "Database setup required: Please execute '20261018000003_decouple_attendee_users_auth.sql' in your Supabase SQL Editor." };
     }
 
     if (!attendeeUser) {
-      // Not registered in the attendee database
-      await supabase.auth.signOut();
-      return { error: 'Invalid email or password. Please check your credentials or create an account.' };
+      return { error: 'Invalid email or password. Please verify your credentials or create an account.' };
+    }
+
+    // Validate password
+    let passwordValid = false;
+
+    if (attendeeUser.password_hash) {
+      passwordValid = verifyPassword(password, attendeeUser.password_hash);
+    } else {
+      // Legacy fallback: for accounts created before password decoupling, verify once via Supabase Auth and upgrade
+      const supabase = getSupabase();
+      const { data: authData, error: authError } = await supabase.auth.signInWithPassword({
+        email,
+        password,
+      });
+
+      if (!authError && authData.user) {
+        passwordValid = true;
+        // Upgrade password to independent password_hash in attendee_users
+        const upgradedHash = hashPassword(password);
+        await supabaseAdmin
+          .from('attendee_users')
+          .update({ password_hash: upgradedHash })
+          .eq('id', attendeeUser.id);
+
+        // Sign out of auth.users on client to completely decouple attendee session
+        await supabase.auth.signOut();
+      }
+    }
+
+    if (!passwordValid) {
+      return { error: 'Invalid email or password. Please check your credentials.' };
     }
 
     // Ensure QR signature exists for attendee
@@ -327,6 +338,17 @@ export async function loginStudentAction(emailInput: string, passwordInput: stri
       attendeeUser.qr_signature = qrToken;
     }
 
+    // Set independent student session cookie
+    const cookieStore = cookies();
+    const sessionToken = signAttendeeSession({ id: attendeeUser.id, email: attendeeUser.email });
+    cookieStore.set(ATTENDEE_COOKIE_NAME, sessionToken, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'lax',
+      path: '/',
+      maxAge: 30 * 24 * 60 * 60,
+    });
+
     revalidatePath('/', 'layout');
     revalidatePath('/profile');
     revalidatePath('/events');
@@ -341,6 +363,8 @@ export async function loginStudentAction(emailInput: string, passwordInput: stri
  * Public User Logout
  */
 export async function logoutUserAction() {
+  const cookieStore = cookies();
+  cookieStore.delete(ATTENDEE_COOKIE_NAME);
   const supabase = getSupabase();
   await supabase.auth.signOut();
   revalidatePath('/', 'layout');
@@ -352,41 +376,93 @@ export async function logoutUserAction() {
 
 /**
  * Retrieve Current Authenticated Attendee Profile (from `attendee_users`)
+ * Validates the independent `sbg_attendee_session` signed cookie.
  */
 export async function getCurrentUserProfile(): Promise<AttendeeUser | null> {
   try {
+    const cookieStore = cookies();
+    const token = cookieStore.get(ATTENDEE_COOKIE_NAME)?.value;
+    const supabaseAdmin = getSupabaseAdmin();
+
+    if (token) {
+      const verified = verifyAttendeeSession(token);
+      if (verified?.id) {
+        const { data: attendee, error: attendeeErr } = await supabaseAdmin
+          .from('attendee_users')
+          .select('*')
+          .eq('id', verified.id)
+          .maybeSingle();
+
+        if (attendee && !attendeeErr) {
+          // Generate dynamic QR token on-the-fly if missing
+          if (!attendee.qr_signature && attendee.builder_id) {
+            const qrToken = await generateAttendanceToken({
+              uid: attendee.id,
+              prn: attendee.prn || 'N/A',
+              bid: attendee.builder_id,
+              name: attendee.full_name || 'Builder',
+              col: attendee.college || 'SSPU',
+            });
+            attendee.qr_signature = qrToken;
+            await supabaseAdmin.from('attendee_users').update({ qr_signature: qrToken }).eq('id', attendee.id);
+          }
+          return attendee as AttendeeUser;
+        }
+      }
+    }
+
+    // Backward compatibility fallback: check Supabase Auth session if cookie not set
     const supabase = getSupabase();
     const { data: { user } } = await supabase.auth.getUser();
 
-    if (!user) return null;
+    if (user) {
+      const { data: attendee, error: attendeeErr } = await supabaseAdmin
+        .from('attendee_users')
+        .select('*')
+        .eq('id', user.id)
+        .maybeSingle();
 
-    const supabaseAdmin = getSupabaseAdmin();
-    const { data: attendee, error: attendeeErr } = await supabaseAdmin
-      .from('attendee_users')
-      .select('*')
-      .eq('id', user.id)
-      .maybeSingle();
-
-    if (attendeeErr || !attendee) return null;
-
-    // Generate dynamic QR token on-the-fly if missing
-    if (!attendee.qr_signature && attendee.builder_id) {
-      const token = await generateAttendanceToken({
-        uid: attendee.id,
-        prn: attendee.prn || 'N/A',
-        bid: attendee.builder_id,
-        name: attendee.full_name || 'Builder',
-        col: attendee.college || 'SSPU',
-      });
-      attendee.qr_signature = token;
-      await supabaseAdmin.from('attendee_users').update({ qr_signature: token }).eq('id', attendee.id);
+      if (attendee && !attendeeErr) {
+        if (!attendee.qr_signature && attendee.builder_id) {
+          const token = await generateAttendanceToken({
+            uid: attendee.id,
+            prn: attendee.prn || 'N/A',
+            bid: attendee.builder_id,
+            name: attendee.full_name || 'Builder',
+            col: attendee.college || 'SSPU',
+          });
+          attendee.qr_signature = token;
+          await supabaseAdmin.from('attendee_users').update({ qr_signature: token }).eq('id', attendee.id);
+        }
+        return attendee as AttendeeUser;
+      }
     }
 
-    return attendee as AttendeeUser;
+    return null;
   } catch (err) {
     console.error('Error fetching current attendee profile:', err);
     return null;
   }
+}
+
+/**
+ * Fetch Lightweight Student Session for Client Components (e.g. TopHeader)
+ */
+export async function getStudentSessionAction(): Promise<{
+  authenticated: boolean;
+  user: { id: string; name: string; avatarUrl?: string; builderId?: string } | null;
+}> {
+  const profile = await getCurrentUserProfile();
+  if (!profile) return { authenticated: false, user: null };
+  return {
+    authenticated: true,
+    user: {
+      id: profile.id,
+      name: profile.full_name || 'Builder',
+      avatarUrl: profile.avatar_url || undefined,
+      builderId: profile.builder_id || undefined,
+    },
+  };
 }
 
 /**
@@ -542,13 +618,6 @@ export async function adminDeleteStudentAction(targetUserId: string) {
 
     if (dbDeleteError) {
       return { error: dbDeleteError.message };
-    }
-
-    // 3. Delete from Supabase Auth if exists
-    try {
-      await supabaseAdmin.auth.admin.deleteUser(targetUserId);
-    } catch (authErr) {
-      console.warn('Auth user delete notice:', authErr);
     }
 
     revalidatePath('/ops/console/users');

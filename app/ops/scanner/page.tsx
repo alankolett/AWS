@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import {
   Camera,
   CheckCircle2,
@@ -84,6 +85,50 @@ export default function PwaAttendanceScannerPage() {
   const mediaStreamRef = useRef<MediaStream | null>(null);
   const scanIntervalRef = useRef<any>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const router = useRouter();
+  const [authChecking, setAuthChecking] = useState(true);
+
+  // 0. Verify Chapter Team Authentication & Role; redirect to /ops/auth if not signed in
+  useEffect(() => {
+    async function verifyAuth() {
+      try {
+        const supabase = createClient();
+        const { data: { user } } = await supabase.auth.getUser();
+
+        let currentUser = user;
+        if (!currentUser) {
+          // If offline, check if session exists in client cache
+          const { data: { session } } = await supabase.auth.getSession();
+          currentUser = session?.user || null;
+        }
+
+        if (!currentUser) {
+          router.replace('/ops/auth');
+          return;
+        }
+
+        // Verify that the user has admin or member role in profiles table
+        const { data: profile } = await supabase
+          .from('profiles')
+          .select('role')
+          .eq('id', currentUser.id)
+          .in('role', ['admin', 'member'])
+          .maybeSingle();
+
+        if (!profile) {
+          await supabase.auth.signOut();
+          router.replace('/ops/auth');
+          return;
+        }
+      } catch (err) {
+        console.warn('Scanner auth check notice:', err);
+      } finally {
+        setAuthChecking(false);
+      }
+    }
+
+    verifyAuth();
+  }, [router]);
 
   // 1. Monitor Online/Offline connectivity & register Service Worker
   useEffect(() => {
@@ -597,6 +642,17 @@ export default function PwaAttendanceScannerPage() {
 
   const pendingScansCount = localScans.filter((s) => !s.synced).length;
   const currentEvent = events.find((e) => e.id === selectedEventId);
+
+  if (authChecking) {
+    return (
+      <div className="min-h-screen bg-[#080b10] flex items-center justify-center p-4">
+        <div className="flex flex-col items-center gap-3 text-center">
+          <Loader2 className="w-8 h-8 animate-spin text-[#ff9900]" />
+          <p className="text-xs font-mono text-slate-400">Verifying Chapter Credentials...</p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen py-10 px-4 sm:px-6 lg:px-8 bg-[#080b10] text-white">
