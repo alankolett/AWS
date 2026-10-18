@@ -44,17 +44,33 @@ export default function AuthPage() {
     setLoading(true);
     setError('');
 
-    const { error: signInError } = await supabase.auth.signInWithPassword({
+    const { data: signInData, error: signInError } = await supabase.auth.signInWithPassword({
       email,
       password,
     });
 
-    if (signInError) {
+    if (signInError || !signInData?.user) {
       setError('Invalid password.');
       setLoading(false);
-    } else {
-      router.push('/ops/console');
+      return;
     }
+
+    // Verify user is an admin or member in the profiles table
+    const { data: memberProfile } = await supabase
+      .from('profiles')
+      .select('id, role')
+      .eq('id', signInData.user.id)
+      .in('role', ['admin', 'member'])
+      .maybeSingle();
+
+    if (!memberProfile) {
+      await supabase.auth.signOut();
+      setError('Invalid credentials.');
+      setLoading(false);
+      return;
+    }
+
+    router.push('/ops/console');
   };
 
   const handlePasskeySubmit = async (e: React.FormEvent) => {

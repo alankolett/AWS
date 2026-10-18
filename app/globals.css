@@ -70,3 +70,68 @@ body {
 .rotate-y-180 {
   transform: rotateY(180deg);
 }
+
+/* ==============================================================================
+   QR Scanner Optical Viewfinder Full-Bleed Styles
+   Ensures camera video takes the entire square scanner section without letterboxing
+   ============================================================================== */
+#qr-reader-viewport {
+  width: 100% !important;
+  height: 100% !important;
+  position: absolute !important;
+  inset: 0 !important;
+  overflow: hidden !important;
+  border: none !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  background-color: #080b10 !important;
+  border-radius: 1rem !important;
+}
+
+#qr-reader-viewport {
+  width: 100% !important;
+  height: 100% !important;
+  position: relative !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  overflow: hidden !important;
+  background-color: #080b10 !important;
+  border-radius: 1rem !important;
+  border: none !important;
+}
+
+#qr-reader-viewport__scan_region {
+  width: 100% !important;
+  height: 100% !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  overflow: hidden !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+#qr-reader-viewport video {
+  max-width: 100% !important;
+  max-height: 100% !important;
+  width: 100% !important;
+  height: auto !important;
+  object-fit: contain !important;
+  border-radius: 0.75rem !important;
+  margin: auto !important;
+}
+
+#qr-shaded-region {
+  display: none !important;
+}
+
+#qr-reader-viewport__dashboard,
+#qr-reader-viewport__dashboard_section,
+#qr-reader-viewport__header_message,
+#qr-reader-viewport__status_span {
+  display: none !important;
+}

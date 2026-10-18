@@ -4,7 +4,7 @@ import { createServerClient } from '@supabase/ssr';
 import { cookies } from 'next/headers';
 import { UPCOMING_EVENTS, PAST_EVENTS } from '@/lib/mockData';
 import { notFound } from 'next/navigation';
-import { Calendar, MapPin, User, ExternalLink, FileText, Video, Github, Layers, CheckCircle2, Globe } from 'lucide-react';
+import { Calendar, MapPin, User, ExternalLink, FileText, Video, Github, Layers, CheckCircle2, Globe, ShieldCheck, Lock } from 'lucide-react';
 import Link from 'next/link';
 import { cleanEventDescription, isOnlineEvent } from '@/lib/utils';
 
@@ -45,6 +45,18 @@ export default async function EventDetailPage({ params }: { params: { eventId: s
 
   if (!event) {
     return notFound();
+  }
+
+  // Check student authentication session
+  const { data: { user } } = await supabase.auth.getUser();
+  let userProfile: any = null;
+  if (user) {
+    const { data: profile } = await supabase
+      .from('attendee_users')
+      .select('full_name, avatar_url, branch, year, builder_id, college')
+      .eq('id', user.id)
+      .maybeSingle();
+    userProfile = profile;
   }
 
   // Per-event banner studio visibility check (controlled per-event via Admin Console)
@@ -290,13 +302,55 @@ export default async function EventDetailPage({ params }: { params: { eventId: s
       {/* Official Attendee Banner Studio (Configured per-event in Admin Console) */}
       {isBannerStudioEnabled && bannerTemplates && bannerTemplates.length > 0 && (
         <div className="space-y-6 pt-6 border-t border-white/[0.08]">
-          <BannerGenerator
-            eventTitle={title}
-            eventDate={eventDate}
-            eventTime={eventTime}
-            location={location}
-            themeTemplates={bannerTemplates}
-          />
+          {!user ? (
+            <div className="p-8 sm:p-10 rounded-2xl bg-[#0f141c] border border-[#a855f7]/30 shadow-[0_0_30px_rgba(168,85,247,0.08)] text-center max-w-2xl mx-auto space-y-5">
+              <div className="w-14 h-14 rounded-2xl bg-[#a855f7]/15 border border-[#a855f7]/30 flex items-center justify-center mx-auto text-[#a855f7]">
+                <ShieldCheck className="w-7 h-7" />
+              </div>
+              <div className="space-y-2">
+                <span className="text-[11px] font-mono font-bold tracking-widest text-[#ff9900] uppercase">
+                  Verified Builder Studio
+                </span>
+                <h3 className="text-2xl font-bold text-white font-sans">
+                  Exclusive Attendee Pass Studio
+                </h3>
+                <p className="text-slate-400 text-sm font-sans max-w-lg mx-auto">
+                  Please sign in with your AWS Builder Account to generate your personalized, verified event attendance pass. Your official credentials and photo will be automatically bound to your badge.
+                </p>
+              </div>
+              <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-3">
+                <Link
+                  href={`/auth?redirect=/event/${params.eventId}`}
+                  className="w-full sm:w-auto px-6 py-3 rounded-xl bg-gradient-to-r from-[#ff9900] to-[#ffaa00] text-[#080b10] font-bold text-sm font-sans hover:shadow-[0_0_20px_rgba(255,153,0,0.4)] transition-all flex items-center justify-center gap-2"
+                >
+                  <User className="w-4 h-4" />
+                  <span>Sign In to Access Studio</span>
+                </Link>
+                <Link
+                  href={`/auth?tab=register&redirect=/event/${params.eventId}`}
+                  className="w-full sm:w-auto px-6 py-3 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] text-white border border-white/[0.1] font-mono text-xs transition-colors flex items-center justify-center"
+                >
+                  <span>Create Builder Account</span>
+                </Link>
+              </div>
+            </div>
+          ) : (
+            <BannerGenerator
+              eventTitle={title}
+              eventDate={eventDate}
+              eventTime={eventTime}
+              location={location}
+              themeTemplates={bannerTemplates}
+              preseededUser={{
+                name: userProfile?.full_name || user.email?.split('@')[0] || 'AWS Builder',
+                photoUrl: userProfile?.avatar_url || null,
+                branchYear: userProfile?.branch
+                  ? `${userProfile.branch}${userProfile.year ? ` · ${userProfile.year.replace(/^Year\s+/i, '')}` : ''}`
+                  : (userProfile?.year || 'B.Tech CS & IT · Student'),
+                builderId: userProfile?.builder_id || undefined,
+              }}
+            />
+          )}
         </div>
       )}
     </div>

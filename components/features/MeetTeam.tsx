@@ -221,11 +221,23 @@ export const MeetTeam: React.FC<MeetTeamProps> = ({ sections, profiles, settings
                             Team Members
                           </div>
                           {associateMembers.length > 0 ? (
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 auto-rows-fr">
-                              {associateMembers.map(member => (
-                                <CompactMemberCard key={member.id} member={member} />
-                              ))}
-                            </div>
+                            associateMembers.length < 3 ? (
+                              /* 1 or 2 Members: Flow one below the other, maintaining exact member card size as Photo 1 */
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+                                <div className="flex flex-col gap-5">
+                                  {associateMembers.map(member => (
+                                    <CompactMemberCard key={member.id} member={member} />
+                                  ))}
+                                </div>
+                              </div>
+                            ) : (
+                              /* 3 or more Members: Flow sideways in 2 columns (refer photo 1) */
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 auto-rows-fr">
+                                {associateMembers.map(member => (
+                                  <CompactMemberCard key={member.id} member={member} />
+                                ))}
+                              </div>
+                            )
                           ) : (
                             <div className="h-full min-h-[220px] flex items-center justify-center p-8 rounded-2xl bg-[#0f141c]/40 border border-white/[0.06] text-slate-500 text-xs font-mono text-center">
                               Domain Lead designated. Additional team members will appear here as they are provisioned.
@@ -233,8 +245,38 @@ export const MeetTeam: React.FC<MeetTeamProps> = ({ sections, profiles, settings
                           )}
                         </div>
                       </div>
+                    ) : domainLeads.length === 2 && associateMembers.length > 0 ? (
+                      /* 2 Domain Leads: Leads side-by-side on Left, Team Members on Right (One below the other, as in Photo 3) */
+                      <div className="flex flex-col lg:flex-row gap-6 items-stretch">
+                        {/* Left: 2 Leads Side-by-Side */}
+                        <div className="w-full lg:w-[580px] xl:w-[640px] shrink-0 flex flex-col space-y-2">
+                          <div className="text-xs font-mono text-[#ff9900] font-bold uppercase tracking-wider flex items-center gap-1.5 px-1">
+                            <Crown className="w-3.5 h-3.5 text-[#ff9900]" />
+                            <span>Domain Leads (2)</span>
+                          </div>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-5 h-full">
+                            {domainLeads.map(lead => (
+                              <div key={lead.id} className="w-full max-w-[340px] mx-auto h-full">
+                                <FeaturedLeadCard member={lead} badgeLabel="DOMAIN LEAD" />
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+
+                        {/* Right: Team Members to the right of the 2 leads, one below the other (matching Photo 1 size) */}
+                        <div className="flex-1 w-full min-w-0 flex flex-col">
+                          <div className="text-xs font-mono text-slate-400 font-bold uppercase tracking-wider px-1 mb-2">
+                            Team Members ({associateMembers.length})
+                          </div>
+                          <div className="flex flex-col gap-5 max-w-[360px]">
+                            {associateMembers.map(member => (
+                              <CompactMemberCard key={member.id} member={member} />
+                            ))}
+                          </div>
+                        </div>
+                      </div>
                     ) : (
-                      /* Multiple Domain Leads (e.g. 2 Leads): Both Leads maintained in card style like Image 3, associate members as they are */
+                      /* Multiple Domain Leads fallback (e.g. without associate members or > 2 leads) */
                       <div className="space-y-8">
                         <div className="space-y-3">
                           <div className="text-xs font-mono text-[#ff9900] font-bold uppercase tracking-wider flex items-center gap-1.5 px-1">
@@ -310,7 +352,7 @@ export const MeetTeam: React.FC<MeetTeamProps> = ({ sections, profiles, settings
 // =====================================================================
 function FeaturedLeadCard({ member, badgeLabel = 'LEAD' }: { member: any; badgeLabel?: string }) {
   return (
-    <div className="group p-6 rounded-2xl bg-[#0f141c] border border-white/[0.1] hover:border-[#ff9900]/50 transition-all duration-300 flex flex-col justify-between shadow-xl relative h-full w-full max-w-[340px] mx-auto">
+    <div className="group p-5 sm:p-6 rounded-2xl bg-[#0f141c] border border-white/[0.1] hover:border-[#ff9900]/50 transition-all duration-300 flex flex-col justify-between shadow-xl relative h-full w-full max-w-[340px] mx-auto">
       <div>
         {/* Square Avatar with Orange Border (Requirement 2) */}
         <div className="relative mb-5 text-center">

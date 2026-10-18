@@ -9,6 +9,14 @@ export const metadata: Metadata = {
   title: 'AWS Student Builder Group @ SSPU | Builder Center & re:Invent',
   description: 'Official chapter portal for AWS Student Builder Group at Symbiosis Skills and Professional University (SSPU), Pune. Powered by AWS Builder Center & re:Invent design systems.',
   keywords: ['AWS', 'Student Builder Group', 'SSPU', 'Cloud Computing', 're:Invent', 'DevOps', 'Disha Pure'],
+  icons: {
+    icon: [
+      { url: '/aws.svg', type: 'image/svg+xml' },
+    ],
+    shortcut: '/aws.svg',
+    apple: '/aws.svg',
+  },
+  manifest: '/manifest.json',
 };
 
 export default function RootLayout({

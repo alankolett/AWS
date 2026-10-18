@@ -15,7 +15,9 @@ import {
   LogOut,
   Sparkles,
   Award,
-  MessageSquare
+  MessageSquare,
+  QrCode,
+  UserCheck
 } from 'lucide-react';
 
 export default function OpsConsoleLayout({
@@ -45,7 +47,13 @@ export default function OpsConsoleLayout({
         .from('profiles')
         .select('*')
         .eq('id', session.user.id)
-        .single();
+        .maybeSingle();
+
+      if (!profile || (profile.role !== 'admin' && profile.role !== 'member')) {
+        await supabase.auth.signOut();
+        router.push('/ops/auth');
+        return;
+      }
 
       setUser(profile);
       setLoading(false);
@@ -117,16 +125,19 @@ export default function OpsConsoleLayout({
   const navItems = isAdmin
     ? [
         { label: 'Home CMS', href: '/ops/console/home', icon: Layout },
-        { label: 'Founder Story', href: '/ops/console/founder', icon: Award },
         { label: 'Events Manager', href: '/ops/console/events', icon: Calendar },
+        { label: 'User Directory', href: '/ops/console/users', icon: UserCheck },
+        { label: 'Scanner PWA', href: '/ops/scanner', icon: QrCode },
         { label: 'Team & Domains', href: '/ops/console/team', icon: Users },
+        { label: 'Founder Story', href: '/ops/console/founder', icon: Award },
         { label: 'Contact Info', href: '/ops/console/contact', icon: MessageSquare },
         { label: 'My Profile', href: '/ops/console/my-profile', icon: User },
         { label: 'Provisioning', href: '/ops/console/provision', icon: Shield },
       ]
     : [
-        { label: 'My Profile', href: '/ops/console/my-profile', icon: User },
+        { label: 'Scanner PWA', href: '/ops/scanner', icon: QrCode },
         { label: 'Events (View)', href: '/ops/console/events', icon: Calendar },
+        { label: 'My Profile', href: '/ops/console/my-profile', icon: User },
       ];
 
   return (

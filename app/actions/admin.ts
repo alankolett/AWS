@@ -161,10 +161,14 @@ export async function checkEmailAuthState(email: string) {
   if (!email || !email.trim()) return { found: false, error: 'Please enter a valid email address.' };
 
   const supabaseAdmin = getSupabaseAdmin();
+  const cleanEmail = email.trim().toLowerCase();
+
+  // Query profiles strictly for admin or member roles
   const { data: profile, error } = await supabaseAdmin
     .from('profiles')
-    .select('needs_password_change')
-    .eq('email', email.trim().toLowerCase())
+    .select('needs_password_change, role')
+    .eq('email', cleanEmail)
+    .in('role', ['admin', 'member'])
     .maybeSingle();
 
   if (error || !profile) {
@@ -173,3 +177,4 @@ export async function checkEmailAuthState(email: string) {
 
   return { found: true, needs_password_change: !!profile.needs_password_change };
 }
+

@@ -1,0 +1,22 @@
+{
+  "name": "AWS SBG Attendance Scanner",
+  "short_name": "SBG Scanner",
+  "description": "Offline-First Hybrid Attendance QR Scanner for AWS Student Builder Group at SSPU",
+  "start_url": "/ops/scanner",
+  "display": "standalone",
+  "background_color": "#080b10",
+  "theme_color": "#ff9900",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "/aws-logo.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/aws-logo.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useRef, useEffect, useCallback } from 'react';
-import { Download, Upload, Trash2, Sparkles, Layers, Image as ImageIcon, RotateCcw, CheckCircle2 } from 'lucide-react';
+import { Download, Upload, Trash2, Sparkles, Layers, Image as ImageIcon, RotateCcw, CheckCircle2, Lock, ShieldCheck } from 'lucide-react';
 import { AwsLogo } from '@/components/common/AwsLogo';
 
 export interface BannerTheme {
@@ -20,6 +20,12 @@ interface BannerGeneratorProps {
   location?: string;
   themeTemplates?: BannerTheme[];
   allowBgUpload?: boolean;
+  preseededUser?: {
+    name: string;
+    photoUrl?: string | null;
+    branchYear?: string;
+    builderId?: string;
+  };
 }
 
 const FALLBACK_DEFAULT_THEMES: BannerTheme[] = [
@@ -33,23 +39,6 @@ const FALLBACK_DEFAULT_THEMES: BannerTheme[] = [
   }
 ];
 
-const BRANCH_OPTIONS = [
-  'B.Tech CSIT · Class of 2026',
-  'B.Tech CSIT · Class of 2027',
-  'B.Tech CSIT · Class of 2028',
-  'B.Tech CSIT (Cybersecurity) · Class of 2026',
-  'B.Tech CSIT (Cybersecurity) · Class of 2027',
-  'B.Tech AI & Data Science · Class of 2026',
-  'B.Tech AI & Data Science · Class of 2027',
-  'B.Tech AI & Data Science · Class of 2028',
-  'B.Tech Software Engineering · Class of 2025',
-  'B.Tech Software Engineering · Class of 2026',
-  'B.Tech Mechatronics & Robotics · Class of 2026',
-  'M.Tech Cloud Computing · Class of 2026',
-  'M.Tech AI & Machine Learning · Class of 2026',
-  'BCA / MCA · Class of 2026',
-];
-
 export default function BannerGenerator({
   eventTitle = 'AWS Architecture & Serverless Workshop',
   eventDate = 'Upcoming Session',
@@ -57,6 +46,7 @@ export default function BannerGenerator({
   location = 'Computer Lab 3, SSPU Kiwale Campus',
   themeTemplates,
   allowBgUpload = false,
+  preseededUser,
 }: BannerGeneratorProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -69,13 +59,22 @@ export default function BannerGenerator({
 
   const [selectedThemeIndex, setSelectedThemeIndex] = useState(0);
 
-  // User form data
-  const [name, setName] = useState('');
-  const [branchYear, setBranchYear] = useState(BRANCH_OPTIONS[0]);
-  const [photoDataUrl, setPhotoDataUrl] = useState<string | null>(null);
+  // User form data (Pre-seeded and locked strictly to authenticated user profile)
+  const [name, setName] = useState(preseededUser?.name || '');
+  const [branchYear, setBranchYear] = useState(preseededUser?.branchYear || 'B.Tech CS & IT · Student');
+  const [photoDataUrl, setPhotoDataUrl] = useState<string | null>(preseededUser?.photoUrl || null);
   const [bgPhotoDataUrl, setBgPhotoDataUrl] = useState<string | null>(null);
   const [isExporting, setIsExporting] = useState(false);
   const awsLogoRef = useRef<HTMLImageElement | null>(null);
+
+  // Synchronize preseeded user data whenever available
+  useEffect(() => {
+    if (preseededUser) {
+      if (preseededUser.name) setName(preseededUser.name);
+      if (preseededUser.photoUrl) setPhotoDataUrl(preseededUser.photoUrl);
+      if (preseededUser.branchYear) setBranchYear(preseededUser.branchYear);
+    }
+  }, [preseededUser]);
 
   // Clamp selected theme index if themes changed
   const validIndex = selectedThemeIndex < themes.length ? selectedThemeIndex : 0;
@@ -363,64 +362,37 @@ export default function BannerGenerator({
       ctx.stroke();
 
       // Top accent bar
-      ctx.fillStyle = accentColor;
-      ctx.fillRect(cardX + 24, cardY, cardW - 48, 3);
+      ctx.fillStyle = '#ff9900';
+      ctx.fillRect(cardX + 28, cardY, cardW - 56, 3);
 
-      const tx = cardX + 32;
+      const tx = cardX + 36;
       ctx.textAlign = 'start';
       ctx.textBaseline = 'alphabetic';
 
-      // 4.1 Tagline / Badge
-      ctx.fillStyle = '#ff9900';
-      ctx.font = 'bold 13px monospace';
-      ctx.fillText('AWS STUDENT BUILDER GROUP · OFFICIAL PASS', tx, cardY + 44);
-
-      // 4.2 Attendee Name
+      // 1. NAME
       ctx.fillStyle = '#ffffff';
-      ctx.font = '900 36px Inter, sans-serif';
+      ctx.font = '900 42px Inter, sans-serif';
       const attendeeName = name.trim() || 'Student Builder';
-      const displayAttendee = attendeeName.length > 26 ? attendeeName.substring(0, 26) + '...' : attendeeName;
-      ctx.fillText(displayAttendee, tx, cardY + 90);
+      const displayAttendee = attendeeName.length > 25 ? attendeeName.substring(0, 25) + '...' : attendeeName;
+      ctx.fillText(displayAttendee, tx, cardY + 84);
 
-      // 4.3 Branch & Year
-      ctx.fillStyle = accentColor;
-      ctx.font = 'bold 16px monospace';
-      ctx.fillText(branchYear, tx, cardY + 122);
+      // 2. Field + Year
+      ctx.fillStyle = '#00f0ff';
+      ctx.font = 'bold 20px monospace';
+      const displayBranchYear = branchYear.length > 42 ? branchYear.substring(0, 42) + '...' : branchYear;
+      ctx.fillText(displayBranchYear, tx, cardY + 130);
 
-      // 4.4 University
-      ctx.fillStyle = '#94a3b8';
-      ctx.font = '14px Inter, sans-serif';
-      ctx.fillText('Symbiosis Skills and Professional University (SSPU)', tx, cardY + 148);
-
-      // Divider line
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(tx, cardY + 172);
-      ctx.lineTo(cardX + cardW - 32, cardY + 172);
-      ctx.stroke();
-
-      // 4.5 Event Title
+      // 3. Event Name
       ctx.fillStyle = '#ffffff';
-      ctx.font = 'bold 22px Inter, sans-serif';
-      const cleanEventTitle = eventTitle.length > 38 ? eventTitle.substring(0, 38) + '...' : eventTitle;
-      ctx.fillText(cleanEventTitle, tx, cardY + 210);
+      ctx.font = 'bold 30px Inter, sans-serif';
+      const cleanEventTitle = eventTitle.length > 34 ? eventTitle.substring(0, 34) + '...' : eventTitle;
+      ctx.fillText(cleanEventTitle, tx, cardY + 208);
 
-      // 4.6 Event Date & Time
+      // 4. Date and Time and SSPU as the location on one line
       ctx.fillStyle = '#cbd5e1';
-      ctx.font = '500 16px Inter, sans-serif';
-      ctx.fillText(`📅 ${eventDate} · ${eventTime}`, tx, cardY + 248);
-
-      // 4.7 Location
-      ctx.fillStyle = '#94a3b8';
-      ctx.font = '15px Inter, sans-serif';
-      const cleanLoc = location.length > 40 ? location.substring(0, 40) + '...' : location;
-      ctx.fillText(`📍 ${cleanLoc}`, tx, cardY + 280);
-
-      // 4.8 Status Pass Indicator
-      ctx.fillStyle = '#10b981';
-      ctx.font = 'bold 13px monospace';
-      ctx.fillText('● CONFIRMED PARTICIPANT • OFFICIAL BUILDER PASS', tx, cardY + 325);
+      ctx.font = '500 18px Inter, sans-serif';
+      const dateTimeSspuLine = `${eventDate} · ${eventTime} · SSPU`;
+      ctx.fillText(dateTimeSspuLine, tx, cardY + 258);
 
       ctx.restore();
     };
@@ -509,8 +481,8 @@ export default function BannerGenerator({
 
   // Clear all data button
   const handleClearAll = () => {
-    setName('');
-    setBranchYear(BRANCH_OPTIONS[0]);
+    setName(preseededUser?.name || '');
+    setBranchYear(preseededUser?.branchYear || 'B.Tech CS & IT · Student');
     setPhotoDataUrl(null);
     setBgPhotoDataUrl(null);
     if (fileInputRef.current) {
@@ -660,92 +632,178 @@ export default function BannerGenerator({
             </div>
           )}
 
+          {/* Authenticated Pass Security Badge */}
+          {preseededUser && (
+            <div className="p-3 rounded-xl bg-[#a855f7]/10 border border-[#a855f7]/30 flex items-start gap-2.5">
+              <ShieldCheck className="w-4 h-4 text-[#a855f7] shrink-0 mt-0.5" />
+              <div className="text-xs font-mono text-slate-300 leading-relaxed">
+                <span className="text-white font-bold">Verified Attendee Pass:</span> Identity credentials are cryptographically linked to your registered AWS Builder profile and cannot be modified.
+              </div>
+            </div>
+          )}
+
           {/* REQUIREMENT 3: Headshot Photo Upload (Round Profile Photo) */}
           <div>
             <div className="flex items-center justify-between mb-1.5">
               <label className="block text-xs font-mono text-slate-300 font-medium">
-                Upload Headshot Photo (Round)
+                {preseededUser ? 'Verified Profile Photo' : 'Upload Headshot Photo (Round)'}
               </label>
-              <span className="text-[10px] font-mono text-[#ff9900]">1:1 Round Auto-Cropped</span>
+              <span className="text-[10px] font-mono text-[#ff9900]">
+                {preseededUser ? 'Locked to Profile' : '1:1 Round Auto-Cropped'}
+              </span>
             </div>
-            <label className="flex flex-col items-center justify-center w-full min-h-[96px] border border-dashed border-white/[0.15] hover:border-[#ff9900] rounded-lg cursor-pointer bg-[#0f141c]/50 hover:bg-[#0f141c] transition-all relative overflow-hidden p-3">
-              {photoDataUrl ? (
-                <div className="flex items-center justify-between gap-3 w-full">
-                  <div className="flex items-center gap-3">
+
+            {preseededUser ? (
+              <div className="flex items-center justify-between p-3 rounded-xl bg-[#080b10] border border-white/[0.1]">
+                <div className="flex items-center gap-3">
+                  {photoDataUrl ? (
                     <img
                       src={photoDataUrl}
-                      alt="Uploaded headshot preview"
-                      className="w-12 h-12 rounded-full object-cover border-2 border-[#ff9900]"
+                      alt={name}
+                      className="w-12 h-12 rounded-full object-cover border-2 border-emerald-400"
                     />
-                    <div className="flex flex-col text-left">
-                      <span className="text-xs text-amber-400 font-mono font-bold flex items-center gap-1">
-                        <CheckCircle2 className="w-3 h-3 text-amber-400" />
-                        <span>Round Photo Active</span>
-                      </span>
-                      <span className="text-[10px] text-slate-400 font-mono">Click to replace photo</span>
+                  ) : (
+                    <div className="w-12 h-12 rounded-full bg-emerald-500/20 border-2 border-emerald-400 flex items-center justify-center font-bold text-emerald-400 text-sm">
+                      {name.charAt(0).toUpperCase()}
                     </div>
+                  )}
+                  <div className="flex flex-col text-left">
+                    <span className="text-xs text-white font-mono font-bold flex items-center gap-1.5">
+                      <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
+                      <span>{name}</span>
+                    </span>
+                    <span className="text-[10px] text-slate-400 font-mono">Institutional Photo Active</span>
                   </div>
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setPhotoDataUrl(null);
-                      if (fileInputRef.current) fileInputRef.current.value = '';
-                    }}
-                    className="p-1.5 rounded-md bg-red-500/20 hover:bg-red-500/30 text-red-400 font-mono text-[10px] flex items-center gap-1 transition-colors"
-                    title="Remove Headshot"
-                  >
-                    <Trash2 className="w-3 h-3" />
-                    <span>Remove</span>
-                  </button>
                 </div>
-              ) : (
-                <>
-                  <Upload className="w-5 h-5 text-[#ff9900] mb-1" />
-                  <span className="text-xs font-mono text-slate-300 font-medium">Click to Upload Headshot Photo</span>
-                  <span className="text-[10px] text-slate-400 font-mono">Square 1:1 recommended · Auto-clipped to circle</span>
-                </>
-              )}
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="image/*"
-                onChange={handleFileUpload}
-                className="hidden"
-              />
-            </label>
+                <span className="px-2 py-1 rounded bg-white/[0.05] border border-white/[0.08] text-[10px] font-mono text-slate-400 flex items-center gap-1">
+                  <Lock className="w-3 h-3 text-emerald-400" />
+                  <span>Locked</span>
+                </span>
+              </div>
+            ) : (
+              <label className="flex flex-col items-center justify-center w-full min-h-[96px] border border-dashed border-white/[0.15] hover:border-[#ff9900] rounded-lg cursor-pointer bg-[#0f141c]/50 hover:bg-[#0f141c] transition-all relative overflow-hidden p-3">
+                {photoDataUrl ? (
+                  <div className="flex items-center justify-between gap-3 w-full">
+                    <div className="flex items-center gap-3">
+                      <img
+                        src={photoDataUrl}
+                        alt="Uploaded headshot preview"
+                        className="w-12 h-12 rounded-full object-cover border-2 border-[#ff9900]"
+                      />
+                      <div className="flex flex-col text-left">
+                        <span className="text-xs text-amber-400 font-mono font-bold flex items-center gap-1">
+                          <CheckCircle2 className="w-3 h-3 text-amber-400" />
+                          <span>Round Photo Active</span>
+                        </span>
+                        <span className="text-[10px] text-slate-400 font-mono">Click to replace photo</span>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setPhotoDataUrl(null);
+                        if (fileInputRef.current) fileInputRef.current.value = '';
+                      }}
+                      className="p-1.5 rounded-md bg-red-500/20 hover:bg-red-500/30 text-red-400 font-mono text-[10px] flex items-center gap-1 transition-colors"
+                      title="Remove Headshot"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                      <span>Remove</span>
+                    </button>
+                  </div>
+                ) : (
+                  <>
+                    <Upload className="w-5 h-5 text-[#ff9900] mb-1" />
+                    <span className="text-xs font-mono text-slate-300 font-medium">Click to Upload Headshot Photo</span>
+                    <span className="text-[10px] text-slate-400 font-mono">Square 1:1 recommended · Auto-clipped to circle</span>
+                  </>
+                )}
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/*"
+                  onChange={handleFileUpload}
+                  className="hidden"
+                />
+              </label>
+            )}
           </div>
 
           {/* Attendee Name Input */}
           <div>
-            <label className="block text-xs font-mono text-slate-300 mb-1.5 font-medium">
-              Attendee Full Name
-            </label>
-            <input
-              type="text"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              className="w-full h-10 px-3 rounded-lg bg-[#0f141c] border border-white/[0.08] text-sm text-white font-mono placeholder-slate-600 focus:border-[#a855f7] focus:outline-none transition-colors"
-              placeholder="e.g. Laksh Meghani"
-            />
+            <div className="flex items-center justify-between mb-1.5">
+              <label className="block text-xs font-mono text-slate-300 font-medium">
+                Attendee Full Name
+              </label>
+              {preseededUser && (
+                <span className="text-[10px] font-mono text-emerald-400 flex items-center gap-1">
+                  <Lock className="w-3 h-3" />
+                  <span>Verified Identity</span>
+                </span>
+              )}
+            </div>
+            {preseededUser ? (
+              <div className="w-full h-10 px-3 rounded-lg bg-[#080b10] border border-white/[0.1] text-sm text-white font-mono flex items-center justify-between">
+                <span>{name || preseededUser.name}</span>
+                <span className="text-[10px] px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-bold uppercase">
+                  Verified
+                </span>
+              </div>
+            ) : (
+              <input
+                type="text"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                className="w-full h-10 px-3 rounded-lg bg-[#0f141c] border border-white/[0.08] text-sm text-white font-mono placeholder-slate-600 focus:border-[#a855f7] focus:outline-none transition-colors"
+                placeholder="e.g. Laksh Meghani"
+              />
+            )}
           </div>
 
-          {/* Academic Branch Selector */}
+          {/* AWS Builder ID (if available) */}
+          {preseededUser?.builderId && (
+            <div>
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="block text-xs font-mono text-slate-300 font-medium">
+                  AWS Builder ID
+                </label>
+                <span className="text-[10px] font-mono text-[#ff9900] flex items-center gap-1">
+                  <Lock className="w-3 h-3" />
+                  <span>Bound to Account</span>
+                </span>
+              </div>
+              <div className="w-full h-10 px-3 rounded-lg bg-[#080b10] border border-white/[0.1] text-xs text-white font-mono flex items-center justify-between">
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[#ff9900] font-bold">@</span>
+                  <span className="font-semibold">{preseededUser.builderId}</span>
+                </div>
+                <span className="text-[10px] px-2 py-0.5 rounded bg-[#ff9900]/15 text-[#ff9900] border border-[#ff9900]/30 font-bold uppercase">
+                  Linked ID
+                </span>
+              </div>
+            </div>
+          )}
+
+          {/* Branch & Academic Year (Locked to Profile Database) */}
           <div>
-            <label className="block text-xs font-mono text-slate-300 mb-1.5 font-medium">
-              Branch & Graduation Class
-            </label>
-            <select
-              value={branchYear}
-              onChange={(e) => setBranchYear(e.target.value)}
-              className="w-full h-10 px-3 rounded-lg bg-[#0f141c] border border-white/[0.08] text-xs text-white font-mono focus:border-[#a855f7] focus:outline-none"
-            >
-              {BRANCH_OPTIONS.map((branch) => (
-                <option key={branch} value={branch} className="bg-[#0f141c] text-white">
-                  {branch}
-                </option>
-              ))}
-            </select>
+            <div className="flex items-center justify-between mb-1.5">
+              <label className="block text-xs font-mono text-slate-300 font-medium">
+                Branch & Academic Year
+              </label>
+              <span className="text-[10px] font-mono text-emerald-400 flex items-center gap-1">
+                <Lock className="w-3 h-3" />
+                <span>Locked to Profile</span>
+              </span>
+            </div>
+            <div className="w-full h-10 px-3 rounded-lg bg-[#080b10] border border-white/[0.1] text-xs text-white font-mono flex items-center justify-between">
+              <span className="font-semibold text-slate-200 truncate pr-2">
+                {branchYear || 'B.Tech CS & IT · Student'}
+              </span>
+              <span className="text-[10px] px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-bold uppercase shrink-0">
+                Verified
+              </span>
+            </div>
           </div>
 
           {/* Action Buttons: Download + Clear All Data */}

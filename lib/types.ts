@@ -61,3 +61,86 @@ export interface EventSession {
   githubUrl?: string;
   recordingUrl?: string;
 }
+
+export interface AttendeeUser {
+  id: string;
+  email: string;
+  full_name: string;
+  college: string;
+  prn?: string;
+  is_sspu?: boolean;
+  branch?: string;
+  year?: string;
+  builder_id: string;
+  avatar_url?: string;
+  qr_signature?: string;
+  profile_completed?: boolean;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface UserProfile {
+  id: string;
+  email: string;
+  full_name: string;
+  role: 'admin' | 'member';
+  headline?: string;
+  bio?: string;
+  quote?: string;
+  avatar_url?: string;
+  team_section_id?: string;
+  division?: string;
+  is_lead?: boolean;
+  needs_password_change?: boolean;
+  created_at?: string;
+  updated_at?: string;
+  // Optional convenience fields for backwards compatibility
+  college?: string;
+  prn?: string;
+  branch?: string;
+  year?: string;
+  builder_id?: string;
+  qr_signature?: string;
+}
+
+
+export interface EventAttendanceRecord {
+  id: string;
+  event_id: string;
+  user_id: string;
+  prn: string;
+  builder_id: string;
+  student_name: string;
+  college?: string;
+  branch?: string;
+  year?: string;
+  scanned_by?: string;
+  scanned_at: string;
+  created_at?: string;
+}
+
+export interface LocalScanRecord {
+  scanId: string;
+  eventId: string;
+  userId: string;
+  prn: string;
+  builderId: string;
+  studentName: string;
+  college?: string;
+  branch?: string;
+  year?: string;
+  scannedAt: string;
+  scannedBy: string;
+  synced: boolean;
+}
+
+export interface AttendanceTokenPayload {
+  uid: string;
+  prn: string;
+  bid: string;
+  name: string;
+  col: string;
+  iat: number;
+  sig: string;
+}
+
