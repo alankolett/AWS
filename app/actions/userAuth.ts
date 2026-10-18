@@ -6,7 +6,6 @@ import { cookies } from 'next/headers';
 import { revalidatePath } from 'next/cache';
 import { generateAttendanceToken } from '@/lib/cryptoToken';
 import { AttendeeUser } from '@/lib/types';
-import { uploadImageAction } from '@/app/actions/upload';
 
 function getSupabase() {
   const cookieStore = cookies();
@@ -140,20 +139,40 @@ export async function registerStudentAction(formData: FormData) {
       return { error: idCheck.error || 'Invalid or duplicate AWS Builder ID.' };
     }
 
-    // 2. Upload Pre-Cropped 1:1 Profile Photo
+    // 2. Upload Pre-Cropped 1:1 Profile Photo using service role client (no active session required)
+    const supabaseAdmin = getSupabaseAdmin();
     let avatarUrl = '';
     if (avatarFile && avatarFile.size > 0) {
-      const uploadData = new FormData();
-      uploadData.append('file', avatarFile);
-      const uploadRes = await uploadImageAction(uploadData, 'avatars');
-      if (uploadRes.error) {
-        return { error: `Profile photo upload failed: ${uploadRes.error}` };
+      try {
+        const arrayBuffer = await avatarFile.arrayBuffer();
+        const buffer = Buffer.from(arrayBuffer);
+        const safeName = (avatarFile.name || 'avatar.webp').replace(/[^a-zA-Z0-9.-]/g, '_');
+        const filePath = `${Date.now()}-${safeName}`;
+
+        const { error: uploadError } = await supabaseAdmin.storage
+          .from('avatars')
+          .upload(filePath, buffer, {
+            contentType: avatarFile.type || 'image/webp',
+            upsert: true,
+          });
+
+        if (uploadError) {
+          console.error('Avatar storage upload error:', uploadError);
+          return { error: `Profile photo upload failed: ${uploadError.message}` };
+        }
+
+        const { data: { publicUrl } } = supabaseAdmin.storage
+          .from('avatars')
+          .getPublicUrl(filePath);
+
+        avatarUrl = publicUrl || '';
+      } catch (uploadEx: any) {
+        console.error('Avatar upload exception:', uploadEx);
+        return { error: `Profile photo upload failed: ${uploadEx.message}` };
       }
-      avatarUrl = uploadRes.publicUrl || '';
     }
 
     // 3. Create or Link User in Supabase Auth via Admin Client
-    const supabaseAdmin = getSupabaseAdmin();
     let userId = '';
 
     const { data: newUser, error: createError } = await supabaseAdmin.auth.admin.createUser({

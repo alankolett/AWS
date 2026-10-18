@@ -89,11 +89,13 @@ export async function uploadImageAction(formData: FormData, bucket: string = 'cm
     return { error: 'Supabase storage credentials not configured on server.' };
   }
 
-  // 1. Verify user is authenticated
-  const userClient = getUserClient();
-  const { data: { user }, error: authError } = await userClient.auth.getUser();
-  if (authError || !user) {
-    return { error: 'Unauthorized: Please log in to upload assets.' };
+  // 1. Verify user is authenticated (exempt 'avatars' bucket so new attendees can upload their profile photo during registration)
+  if (bucket !== 'avatars') {
+    const userClient = getUserClient();
+    const { data: { user }, error: authError } = await userClient.auth.getUser();
+    if (authError || !user) {
+      return { error: 'Unauthorized: Please log in to upload assets.' };
+    }
   }
 
   const file = formData.get('file') as File | null;

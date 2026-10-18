@@ -1,5 +1,5 @@
 // AWS SBG Attendance Scanner Service Worker (Network-First with Offline Cache Fallback)
-const CACHE_NAME = 'aws-sbg-scanner-v3';
+const CACHE_NAME = 'aws-sbg-scanner-v4';
 const ASSETS_TO_CACHE = [
   '/ops/scanner',
   '/manifest.json',
@@ -39,10 +39,22 @@ self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
 
   const url = new URL(event.request.url);
-  const isNavigation =
-    event.request.mode === 'navigate' ||
-    event.request.headers.get('accept')?.includes('text/html') ||
-    url.pathname === '/ops/scanner';
+
+  // CRITICAL: NEVER intercept Next.js internal static assets, chunks, HMR, or API routes
+  if (url.pathname.startsWith('/_next/') || url.pathname.startsWith('/api/')) {
+    return;
+  }
+
+  // Only handle requests strictly relevant to the offline scanner PWA
+  const isScannerRoute = url.pathname.startsWith('/ops/scanner');
+  const isScannerAsset =
+    url.pathname === '/manifest.json' ||
+    url.pathname === '/aws.svg' ||
+    url.hostname.includes('unpkg.com');
+
+  if (!isScannerRoute && !isScannerAsset) {
+    return;
+  }
 
   // Strategy 1: Network-First for HTML and Pages (Always fresh online; offline fallback)
   if (isNavigation) {

@@ -109,7 +109,7 @@ export default function PwaAttendanceScannerPage() {
       if (typeof caches !== 'undefined') {
         caches.keys().then((keys) => {
           keys.forEach((key) => {
-            if (key === 'aws-sbg-scanner-v1' || key === 'aws-sbg-scanner-v2') {
+            if (key === 'aws-sbg-scanner-v1' || key === 'aws-sbg-scanner-v2' || key === 'aws-sbg-scanner-v3') {
               caches.delete(key);
             }
           });
