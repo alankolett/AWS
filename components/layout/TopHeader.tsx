@@ -7,18 +7,23 @@ import { Menu, X, User, QrCode, LogOut, ShieldCheck } from 'lucide-react';
 import { AwsLogo } from '@/components/common/AwsLogo';
 import { SignOutButton } from '@/components/features/SignOutButton';
 import { getStudentSessionAction } from '@/app/actions/userAuth';
+import { createClient } from '@/lib/infrastructure/supabase/client';
+
+interface HeaderUser {
+  id: string;
+  name: string;
+  avatarUrl?: string;
+  builderId?: string;
+  isOps?: boolean;
+  role?: string;
+}
 
 export const TopHeader: React.FC = () => {
   const pathname = usePathname();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   // Authenticated user state
-  const [currentUser, setCurrentUser] = useState<{
-    id: string;
-    name: string;
-    avatarUrl?: string;
-    builderId?: string;
-  } | null>(null);
+  const [currentUser, setCurrentUser] = useState<HeaderUser | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
 
   useEffect(() => {
@@ -26,12 +31,73 @@ export const TopHeader: React.FC = () => {
 
     async function checkUser() {
       try {
+        const isOpsRoute = pathname?.startsWith('/ops');
+
+        // 1. If on an ops route (especially /ops/scanner), prioritize /ops/auth state
+        if (isOpsRoute) {
+          const supabase = createClient();
+          const { data: { session } } = await supabase.auth.getSession();
+          if (session?.user) {
+            let fullName = session.user.user_metadata?.full_name || session.user.user_metadata?.name || '';
+            let avatarUrl = session.user.user_metadata?.avatar_url || '';
+            let role = 'member';
+
+            // If online, fetch fresh role and name from profiles table
+            if (typeof navigator !== 'undefined' && navigator.onLine) {
+              try {
+                const { data: profile } = await supabase
+                  .from('profiles')
+                  .select('id, full_name, avatar_url, role')
+                  .eq('id', session.user.id)
+                  .maybeSingle();
+
+                if (profile) {
+                  fullName = profile.full_name || fullName;
+                  avatarUrl = profile.avatar_url || avatarUrl;
+                  role = profile.role || role;
+                }
+              } catch {
+                // Ignore offline network failure in PWA
+              }
+            }
+
+            if (isMounted) {
+              setCurrentUser({
+                id: session.user.id,
+                name: fullName || session.user.email?.split('@')[0] || 'Chapter Team',
+                avatarUrl: avatarUrl || undefined,
+                isOps: true,
+                role,
+              });
+              setAuthLoading(false);
+              return;
+            }
+          }
+        }
+
+        // 2. Check student session
         const session = await getStudentSessionAction();
         if (isMounted) {
           if (session.authenticated && session.user) {
-            setCurrentUser(session.user);
+            setCurrentUser({
+              ...session.user,
+              isOps: false,
+            });
           } else {
-            setCurrentUser(null);
+            // Fallback for ops users on public pages if session is present
+            const supabase = createClient();
+            const { data: { session: opsSession } } = await supabase.auth.getSession();
+            if (opsSession?.user && isOpsRoute) {
+              setCurrentUser({
+                id: opsSession.user.id,
+                name: opsSession.user.user_metadata?.full_name || opsSession.user.email?.split('@')[0] || 'Chapter Team',
+                avatarUrl: opsSession.user.user_metadata?.avatar_url || undefined,
+                isOps: true,
+                role: 'member',
+              });
+            } else {
+              setCurrentUser(null);
+            }
           }
         }
       } catch (err) {
@@ -48,8 +114,15 @@ export const TopHeader: React.FC = () => {
 
     checkUser();
 
+    // Listen to Supabase auth state changes
+    const supabase = createClient();
+    const { data: { subscription } } = supabase.auth.onAuthStateChange(() => {
+      checkUser();
+    });
+
     return () => {
       isMounted = false;
+      subscription?.unsubscribe();
     };
   }, [pathname]);
 
@@ -116,35 +189,67 @@ export const TopHeader: React.FC = () => {
           {!authLoading && (
             <>
               {currentUser ? (
-                <Link
-                  href="/profile"
-                  className="flex items-center gap-2 p-1 pl-1.5 pr-3 rounded-full bg-[#0f141c] hover:bg-[#141b26] border border-white/[0.14] hover:border-[#ff9900]/60 transition-all shadow-md group"
-                  title="My Builder Profile & QR Pass"
-                >
-                  <div className="relative w-7 h-7 rounded-full overflow-hidden bg-[#080b10] border border-[#ff9900] shrink-0">
-                    {currentUser.avatarUrl ? (
-                      <img
-                        src={currentUser.avatarUrl}
-                        alt={currentUser.name}
-                        className="w-full h-full object-cover rounded-full"
-                      />
-                    ) : (
-                      <div className="w-full h-full flex items-center justify-center text-slate-500">
+                <div className="flex items-center gap-2">
+                  <Link
+                    href={currentUser.isOps ? '/ops/console' : '/profile'}
+                    className={`flex items-center gap-2 p-1 pl-1.5 pr-3 rounded-full bg-[#0f141c] hover:bg-[#141b26] border transition-all shadow-md group ${
+                      currentUser.isOps
+                        ? 'border-purple-500/40 hover:border-purple-500/80 shadow-[0_0_12px_rgba(168,85,247,0.15)]'
+                        : 'border-white/[0.14] hover:border-[#ff9900]/60'
+                    }`}
+                    title={currentUser.isOps ? 'Chapter Ops Session · Open Console' : 'My Builder Profile & QR Pass'}
+                  >
+                    <div className={`relative w-7 h-7 rounded-full overflow-hidden bg-[#080b10] border shrink-0 flex items-center justify-center ${
+                      currentUser.isOps ? 'border-purple-400' : 'border-[#ff9900]'
+                    }`}>
+                      {currentUser.avatarUrl ? (
+                        <img
+                          src={currentUser.avatarUrl}
+                          alt={currentUser.name}
+                          className="w-full h-full object-cover rounded-full"
+                        />
+                      ) : currentUser.isOps ? (
+                        <ShieldCheck className="w-4 h-4 text-purple-400" />
+                      ) : (
                         <User className="w-4 h-4 text-[#ff9900]" />
-                      </div>
-                    )}
-                  </div>
-                  <span className="text-xs font-mono font-bold text-white group-hover:text-[#ff9900] transition-colors max-w-[90px] sm:max-w-[120px] truncate">
-                    {currentUser.name.split(' ')[0]}
-                  </span>
-                </Link>
+                      )}
+                    </div>
+                    <div className="flex flex-col text-left">
+                      <span className={`text-xs font-mono font-bold text-white transition-colors max-w-[90px] sm:max-w-[120px] truncate ${
+                        currentUser.isOps ? 'group-hover:text-purple-300' : 'group-hover:text-[#ff9900]'
+                      }`}>
+                        {currentUser.name.split(' ')[0]}
+                      </span>
+                      {currentUser.isOps && (
+                        <span className="text-[9px] font-mono font-bold text-purple-400 uppercase leading-none">
+                          {currentUser.role || 'OPS'}
+                        </span>
+                      )}
+                    </div>
+                  </Link>
+
+                  {currentUser.isOps && (
+                    <button
+                      onClick={async () => {
+                        const supabase = createClient();
+                        await supabase.auth.signOut();
+                        window.location.href = '/ops/auth';
+                      }}
+                      className="hidden sm:flex items-center gap-1 px-2.5 py-1 rounded-full border border-white/[0.1] hover:border-red-500/40 text-[11px] font-mono text-slate-400 hover:text-red-400 hover:bg-red-500/10 transition-all"
+                      title="Sign Out of Ops"
+                    >
+                      <LogOut className="w-3 h-3" />
+                      <span>Sign Out</span>
+                    </button>
+                  )}
+                </div>
               ) : (
                 <Link
-                  href="/auth"
+                  href={pathname?.startsWith('/ops') ? '/ops/auth' : '/auth'}
                   className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#ff9900] hover:bg-[#ffaa22] text-black font-sans font-bold text-xs tracking-wide transition-all shadow-md hover:scale-105 active:scale-95"
                 >
                   <User className="w-3.5 h-3.5" />
-                  <span>Sign In</span>
+                  <span>{pathname?.startsWith('/ops') ? 'Ops Sign In' : 'Sign In'}</span>
                 </Link>
               )}
             </>
@@ -186,28 +291,44 @@ export const TopHeader: React.FC = () => {
               {currentUser ? (
                 <div className="flex items-center justify-between py-1">
                   <Link
-                    href="/profile"
+                    href={currentUser.isOps ? '/ops/console' : '/profile'}
                     onClick={() => setMobileMenuOpen(false)}
-                    className="flex items-center gap-2 text-xs font-mono font-bold text-[#ff9900]"
+                    className={`flex items-center gap-2 text-xs font-mono font-bold ${
+                      currentUser.isOps ? 'text-purple-400' : 'text-[#ff9900]'
+                    }`}
                   >
-                    <QrCode className="w-4 h-4" />
-                    <span>My Profile &amp; QR Pass</span>
+                    {currentUser.isOps ? <ShieldCheck className="w-4 h-4 text-purple-400" /> : <QrCode className="w-4 h-4" />}
+                    <span>{currentUser.isOps ? `Ops Session (${(currentUser.role || 'Member').toUpperCase()})` : 'My Profile & QR Pass'}</span>
                   </Link>
-                  <SignOutButton
-                    redirectTo="/auth"
-                    className="text-xs font-mono text-slate-400 hover:text-red-400"
-                  >
-                    Sign Out
-                  </SignOutButton>
+                  {currentUser.isOps ? (
+                    <button
+                      onClick={async () => {
+                        setMobileMenuOpen(false);
+                        const supabase = createClient();
+                        await supabase.auth.signOut();
+                        window.location.href = '/ops/auth';
+                      }}
+                      className="text-xs font-mono text-slate-400 hover:text-red-400 transition-colors"
+                    >
+                      Sign Out
+                    </button>
+                  ) : (
+                    <SignOutButton
+                      redirectTo="/auth"
+                      className="text-xs font-mono text-slate-400 hover:text-red-400"
+                    >
+                      Sign Out
+                    </SignOutButton>
+                  )}
                 </div>
               ) : (
                 <Link
-                  href="/auth"
+                  href={pathname?.startsWith('/ops') ? '/ops/auth' : '/auth'}
                   onClick={() => setMobileMenuOpen(false)}
                   className="flex items-center justify-center gap-2 w-full py-2 rounded-xl bg-[#ff9900] text-black font-sans font-bold text-xs"
                 >
                   <User className="w-4 h-4" />
-                  <span>Sign In / Create Account</span>
+                  <span>{pathname?.startsWith('/ops') ? 'Ops Team Sign In' : 'Sign In / Create Account'}</span>
                 </Link>
               )}
             </div>

@@ -107,18 +107,20 @@ export default function PwaAttendanceScannerPage() {
           return;
         }
 
-        // Verify that the user has admin or member role in profiles table
-        const { data: profile } = await supabase
-          .from('profiles')
-          .select('role')
-          .eq('id', currentUser.id)
-          .in('role', ['admin', 'member'])
-          .maybeSingle();
+        // Verify role when online; when offline, rely on authenticated local session
+        if (typeof navigator !== 'undefined' && navigator.onLine) {
+          const { data: profile, error: profileErr } = await supabase
+            .from('profiles')
+            .select('role')
+            .eq('id', currentUser.id)
+            .in('role', ['admin', 'member'])
+            .maybeSingle();
 
-        if (!profile) {
-          await supabase.auth.signOut();
-          router.replace('/ops/auth');
-          return;
+          if (!profile && !profileErr) {
+            await supabase.auth.signOut();
+            router.replace('/ops/auth');
+            return;
+          }
         }
       } catch (err) {
         console.warn('Scanner auth check notice:', err);
@@ -154,7 +156,7 @@ export default function PwaAttendanceScannerPage() {
       if (typeof caches !== 'undefined') {
         caches.keys().then((keys) => {
           keys.forEach((key) => {
-            if (key === 'aws-sbg-scanner-v1' || key === 'aws-sbg-scanner-v2' || key === 'aws-sbg-scanner-v3') {
+            if (key.startsWith('aws-sbg-scanner-') && key !== 'aws-sbg-scanner-v5') {
               caches.delete(key);
             }
           });

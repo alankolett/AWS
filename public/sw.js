@@ -1,5 +1,5 @@
 // AWS SBG Attendance Scanner Service Worker (Network-First with Offline Cache Fallback)
-const CACHE_NAME = 'aws-sbg-scanner-v4';
+const CACHE_NAME = 'aws-sbg-scanner-v5';
 const ASSETS_TO_CACHE = [
   '/ops/scanner',
   '/manifest.json',
@@ -55,6 +55,8 @@ self.addEventListener('fetch', (event) => {
   if (!isScannerRoute && !isScannerAsset) {
     return;
   }
+
+  const isNavigation = event.request.mode === 'navigate' || isScannerRoute;
 
   // Strategy 1: Network-First for HTML and Pages (Always fresh online; offline fallback)
   if (isNavigation) {

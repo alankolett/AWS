@@ -212,16 +212,16 @@ export default function BannerGenerator({
       }
 
       // =====================================================================
-      // REQUIREMENT 2: AWS LOGO (No container box - direct logo render)
+      // REQUIREMENT 2: AWS LOGO (Increased size + sleek rounded pill)
       // Positioned at top-left of the 16:9 section
       // =====================================================================
-      const logoX = boxX + 32;
+      const logoX = boxX + 28;
       const logoY = boxY + 22;
-      const logoH = 46;
+      const logoH = 64; // Increased from 46 to 64 for prominent brand visibility
 
       ctx.save();
-      ctx.shadowColor = 'rgba(0, 0, 0, 0.7)';
-      ctx.shadowBlur = 10;
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.8)';
+      ctx.shadowBlur = 12;
       ctx.shadowOffsetX = 0;
       ctx.shadowOffsetY = 2;
 
@@ -231,6 +231,15 @@ export default function BannerGenerator({
           const naturalW = awsLogoRef.current.naturalWidth;
           const naturalH = awsLogoRef.current.naturalHeight;
           const logoW = (naturalW / naturalH) * logoH;
+
+          // Clip to rounded rectangle for polished look
+          ctx.beginPath();
+          if (ctx.roundRect) {
+            ctx.roundRect(logoX, logoY, logoW, logoH, 10);
+          } else {
+            ctx.rect(logoX, logoY, logoW, logoH);
+          }
+          ctx.clip();
           ctx.drawImage(awsLogoRef.current, logoX, logoY, logoW, logoH);
           logoDrawn = true;
         } catch (e) {
@@ -240,25 +249,32 @@ export default function BannerGenerator({
 
       if (!logoDrawn) {
         ctx.fillStyle = '#ffffff';
-        ctx.font = '900 32px Inter, sans-serif';
+        ctx.font = '900 42px Inter, sans-serif';
         ctx.textAlign = 'start';
         ctx.textBaseline = 'top';
         ctx.fillText('aws', logoX, logoY);
       }
       ctx.restore();
 
-      // Top-right Headline Pill inside 16:9 section
+      // Top-right Headline Pill inside 16:9 section ("I'M ATTENDING!")
       ctx.save();
-      const badgeW = 280;
-      const badgeH = 42;
+      const badgeText = headline.toUpperCase();
+      ctx.font = '800 19px Inter, sans-serif'; // Increased font size from 15px to 19px
+      const measuredText = ctx.measureText(badgeText);
+      const badgeW = Math.max(300, measuredText.width + 64);
+      const badgeH = 50; // Increased height from 42 to 50
       const badgeX = boxX + boxW - badgeW - 24;
-      const badgeY = boxY + 24;
-      ctx.fillStyle = 'rgba(8, 11, 16, 0.75)';
-      ctx.strokeStyle = `${accentColor}88`;
-      ctx.lineWidth = 1.5;
+      const badgeY = boxY + 22;
+
+      // Darker translucency as requested (from 0.75 to 0.94)
+      ctx.fillStyle = 'rgba(5, 7, 10, 0.94)';
+      ctx.strokeStyle = `${accentColor}cc`;
+      ctx.lineWidth = 1.75;
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.6)';
+      ctx.shadowBlur = 12;
       ctx.beginPath();
       if (ctx.roundRect) {
-        ctx.roundRect(badgeX, badgeY, badgeW, badgeH, 10);
+        ctx.roundRect(badgeX, badgeY, badgeW, badgeH, 12);
       } else {
         ctx.rect(badgeX, badgeY, badgeW, badgeH);
       }
@@ -266,10 +282,10 @@ export default function BannerGenerator({
       ctx.stroke();
 
       ctx.fillStyle = '#ffffff';
-      ctx.font = 'bold 15px Inter, sans-serif';
+      ctx.font = '800 19px Inter, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(headline.toUpperCase(), badgeX + badgeW / 2, badgeY + badgeH / 2);
+      ctx.fillText(badgeText, badgeX + badgeW / 2, badgeY + badgeH / 2 + 1);
       ctx.restore();
 
       ctx.restore(); // End 16:9 clip
@@ -382,17 +398,47 @@ export default function BannerGenerator({
       const displayBranchYear = branchYear.length > 42 ? branchYear.substring(0, 42) + '...' : branchYear;
       ctx.fillText(displayBranchYear, tx, cardY + 130);
 
-      // 3. Event Name
+      // 3. Event Name - Full word wrap so titles like "AWS Student Builder Groups Club Launch" never truncate with "..."
       ctx.fillStyle = '#ffffff';
-      ctx.font = 'bold 30px Inter, sans-serif';
-      const cleanEventTitle = eventTitle.length > 34 ? eventTitle.substring(0, 34) + '...' : eventTitle;
-      ctx.fillText(cleanEventTitle, tx, cardY + 208);
+      ctx.font = 'bold 28px Inter, sans-serif';
+      const maxTitleW = cardW - 72; // ~618px
+
+      const rawWords = (eventTitle || 'AWS Chapter Event').split(' ');
+      const titleLines: string[] = [];
+      let curLine = '';
+
+      for (const w of rawWords) {
+        const testLine = curLine ? `${curLine} ${w}` : w;
+        if (ctx.measureText(testLine).width > maxTitleW && curLine) {
+          titleLines.push(curLine);
+          curLine = w;
+        } else {
+          curLine = testLine;
+        }
+      }
+      if (curLine) titleLines.push(curLine);
+
+      // Support up to 2 full lines (sufficient for long titles without cutting off words)
+      if (titleLines.length > 2) {
+        titleLines.length = 2;
+        while (ctx.measureText(titleLines[1] + '...').width > maxTitleW && titleLines[1].length > 0) {
+          titleLines[1] = titleLines[1].slice(0, -1);
+        }
+        titleLines[1] = titleLines[1] + '...';
+      }
+
+      const titleLineHeight = 36;
+      const titleStartY = titleLines.length > 1 ? cardY + 196 : cardY + 208;
+      titleLines.forEach((tLine, i) => {
+        ctx.fillText(tLine, tx, titleStartY + i * titleLineHeight);
+      });
 
       // 4. Date and Time and SSPU as the location on one line
       ctx.fillStyle = '#cbd5e1';
       ctx.font = '500 18px Inter, sans-serif';
       const dateTimeSspuLine = `${eventDate} · ${eventTime} · SSPU`;
-      ctx.fillText(dateTimeSspuLine, tx, cardY + 258);
+      const dateY = titleLines.length > 1 ? titleStartY + titleLines.length * titleLineHeight + 14 : cardY + 258;
+      ctx.fillText(dateTimeSspuLine, tx, dateY);
 
       ctx.restore();
     };
@@ -479,11 +525,11 @@ export default function BannerGenerator({
     }
   };
 
-  // Clear all data button
+  // Reset customizations / data
   const handleClearAll = () => {
     setName(preseededUser?.name || '');
     setBranchYear(preseededUser?.branchYear || 'B.Tech CS & IT · Student');
-    setPhotoDataUrl(null);
+    setPhotoDataUrl(preseededUser?.photoUrl || null);
     setBgPhotoDataUrl(null);
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
@@ -505,8 +551,7 @@ export default function BannerGenerator({
         link.href = canvas.toDataURL('image/png');
         link.click();
 
-        // Clear all data once downloaded as requested
-        handleClearAll();
+        // Retain user's bound profile and preview intact after download
       } catch (err) {
         console.error('Canvas export error:', err);
       } finally {
@@ -818,14 +863,26 @@ export default function BannerGenerator({
               <span>{isExporting ? 'Generating High-DPI PNG...' : 'Download Attendee Poster (.PNG)'}</span>
             </button>
 
-            <button
-              type="button"
-              onClick={handleClearAll}
-              className="w-full h-9 rounded-lg border border-red-500/25 bg-red-500/10 hover:bg-red-500/20 text-red-400 font-mono text-xs flex items-center justify-center gap-1.5 transition-colors"
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-              <span>Clear All Data</span>
-            </button>
+            {allowBgUpload && bgPhotoDataUrl && (
+              <button
+                type="button"
+                onClick={handleClearAll}
+                className="w-full h-9 rounded-lg border border-white/[0.1] bg-white/[0.04] hover:bg-white/[0.08] text-slate-300 font-mono text-xs flex items-center justify-center gap-1.5 transition-colors"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>Reset Custom Background</span>
+              </button>
+            )}
+            {!preseededUser && (
+              <button
+                type="button"
+                onClick={handleClearAll}
+                className="w-full h-9 rounded-lg border border-red-500/25 bg-red-500/10 hover:bg-red-500/20 text-red-400 font-mono text-xs flex items-center justify-center gap-1.5 transition-colors"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>Clear All Data</span>
+              </button>
+            )}
           </div>
         </div>
 
