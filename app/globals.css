@@ -206,6 +206,32 @@ body {
   }
 }
 
+@keyframes aws-green-gold-angle {
+  0% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+.aws-green-gold-flow {
+  background-image: linear-gradient(
+    135deg,
+    #059669 0%,
+    #10b981 22%,
+    #ffd54f 48%,
+    #ff9900 58%,
+    #10b981 80%,
+    #059669 100%
+  );
+  background-size: 280% 280%;
+  animation: aws-green-gold-angle 4.2s ease-in-out infinite;
+}
+
 .coin-spin-3d {
   transform-style: preserve-3d;
   animation: mario-coin-spin 3.4s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
@@ -236,7 +262,8 @@ body {
   .coin-bounce,
   .coin-shadow,
   .bling-shimmer-bar,
-  .coin-twinkle {
+  .coin-twinkle,
+  .aws-green-gold-flow {
     animation: none !important;
   }
 }

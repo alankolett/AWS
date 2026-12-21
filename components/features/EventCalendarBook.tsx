@@ -272,18 +272,37 @@ const PixelDateTile: React.FC<DateTileProps> = ({
 
   // --- MARIO COIN EVENT DAY ---
   if (hasEvents) {
-    const outerGradient = hasUpcoming
-      ? 'bg-gradient-to-br from-[#fff5b8] via-[#ff9900] to-[#b45309]'
-      : 'bg-gradient-to-br from-[#f5d0fe] via-[#a855f7] to-[#581c87]';
-    const innerGradient = hasUpcoming
-      ? 'bg-gradient-to-b from-[#ffd54f] via-[#ff9900] to-[#d97706]'
-      : 'bg-gradient-to-b from-[#c084fc] via-[#9333ea] to-[#6b21a8]';
-    const glowFilter = hasUpcoming
-      ? 'drop-shadow(0 0 12px rgba(255,153,0,0.65)) drop-shadow(0 0 6px rgba(0,240,255,0.4))'
-      : 'drop-shadow(0 0 12px rgba(168,85,247,0.65))';
-    const shadowColor = hasUpcoming ? 'bg-[#ff9900]/45' : 'bg-[#a855f7]/45';
-    const sparkleColor = hasUpcoming ? 'bg-[#00f0ff]' : 'bg-[#ffd54f]';
-    const numColor = hasUpcoming ? 'text-[#2a1200]' : 'text-white';
+    const isTodayUpcoming = isToday && hasUpcoming;
+    const outerGradient = isTodayUpcoming
+      ? 'aws-green-gold-flow'
+      : hasUpcoming
+        ? 'bg-gradient-to-br from-[#fff5b8] via-[#ff9900] to-[#b45309]'
+        : 'bg-gradient-to-br from-[#f5d0fe] via-[#a855f7] to-[#581c87]';
+    const innerGradient = isTodayUpcoming
+      ? 'aws-green-gold-flow'
+      : hasUpcoming
+        ? 'bg-gradient-to-b from-[#ffd54f] via-[#ff9900] to-[#d97706]'
+        : 'bg-gradient-to-b from-[#c084fc] via-[#9333ea] to-[#6b21a8]';
+    const glowFilter = isTodayUpcoming
+      ? 'drop-shadow(0 0 14px rgba(16,185,129,0.65)) drop-shadow(0 0 10px rgba(255,153,0,0.55))'
+      : hasUpcoming
+        ? 'drop-shadow(0 0 12px rgba(255,153,0,0.65)) drop-shadow(0 0 6px rgba(251,191,36,0.4))'
+        : 'drop-shadow(0 0 12px rgba(168,85,247,0.65))';
+    const shadowColor = isTodayUpcoming
+      ? 'bg-emerald-400/50'
+      : hasUpcoming
+        ? 'bg-[#ff9900]/45'
+        : 'bg-[#a855f7]/45';
+    const sparkleColor = isTodayUpcoming
+      ? 'bg-[#34d399]'
+      : hasUpcoming
+        ? 'bg-[#fde047]'
+        : 'bg-[#ffd54f]';
+    const numColor = isTodayUpcoming
+      ? 'text-[#061810]'
+      : hasUpcoming
+        ? 'text-[#2a1200]'
+        : 'text-white';
 
     return (
       <motion.button
@@ -389,27 +408,25 @@ const PixelDateTile: React.FC<DateTileProps> = ({
   }
 
   // --- STANDARD MINECRAFT-CIRCLE DATE TILE ---
-  const shellColor = isSelected
-    ? 'bg-gradient-to-br from-[#ffe28a] via-[#ff9900] to-[#d97706]'
-    : isToday
-      ? 'bg-gradient-to-br from-[#ffbb38] via-[#ff9900] to-[#00f0ff]'
+  const shellColor = isToday
+    ? 'bg-gradient-to-br from-[#6ee7b7] via-[#10b981] to-[#047857]'
+    : isSelected
+      ? 'bg-gradient-to-br from-white/[0.4] via-white/[0.2] to-white/[0.1]'
       : inMonth
-        ? 'bg-gradient-to-br from-white/[0.18] via-white/[0.08] to-white/[0.05] group-hover:from-[#ff9900]/80 group-hover:to-[#00f0ff]/60'
+        ? 'bg-gradient-to-br from-white/[0.18] via-white/[0.08] to-white/[0.05] group-hover:from-[#10b981]/75 group-hover:to-[#ff9900]/65'
         : 'bg-white/[0.03] group-hover:bg-white/[0.12]';
 
-  const fillColor = isSelected
-    ? 'bg-gradient-to-b from-[#ffb833] to-[#e67a00] text-[#080b10] font-black'
-    : isToday
-      ? 'bg-[#1a1306] text-[#ffd27a] font-extrabold'
+  const fillColor = isToday
+    ? 'bg-[#05291c] text-[#6ee7b7] font-extrabold group-hover:bg-[#063b28]'
+    : isSelected
+      ? 'bg-white/[0.1] text-white font-bold'
       : inMonth
         ? 'bg-[#0e1522]/90 text-slate-200 font-bold group-hover:bg-[#162033] group-hover:text-white'
         : 'bg-[#080b10]/50 text-slate-600 font-medium group-hover:text-slate-400';
 
-  const tileShadow = isSelected
-    ? 'drop-shadow(0 0 14px rgba(255,153,0,0.65))'
-    : isToday
-      ? 'drop-shadow(0 0 10px rgba(255,153,0,0.45))'
-      : undefined;
+  const tileShadow = isToday
+    ? 'drop-shadow(0 0 12px rgba(16,185,129,0.55))'
+    : undefined;
 
   return (
     <motion.button
@@ -457,7 +474,7 @@ export const EventCalendarBook: React.FC<EventCalendarBookProps> = ({
   const fallbackKey = initialDateKey || '2026-01-01';
   const [todayKey, setTodayKey] = useState<string>(fallbackKey);
   const [cursorDate, setCursorDate] = useState<Date>(() => fromDateKey(fallbackKey));
-  const [selectedKey, setSelectedKey] = useState<string>(fallbackKey);
+  const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [view, setView] = useState<CalendarView>('month');
   const [direction, setDirection] = useState<1 | -1>(1);
   const [turnSeq, setTurnSeq] = useState<number>(0);
@@ -468,7 +485,6 @@ export const EventCalendarBook: React.FC<EventCalendarBookProps> = ({
     setTodayKey(localKey);
     if (!initialDateKey || initialDateKey !== localKey) {
       setCursorDate(fromDateKey(localKey));
-      setSelectedKey(localKey);
     }
   }, [initialDateKey]);
 
@@ -520,7 +536,7 @@ export const EventCalendarBook: React.FC<EventCalendarBookProps> = ({
   }, [enrichedEvents, cursorDate]);
 
   const selectedDateEvents = useMemo(
-    () => eventsByDate.get(selectedKey) || [],
+    () => (selectedKey ? eventsByDate.get(selectedKey) || [] : []),
     [eventsByDate, selectedKey]
   );
 
@@ -546,12 +562,11 @@ export const EventCalendarBook: React.FC<EventCalendarBookProps> = ({
 
   const turnPage = (dir: 1 | -1) => {
     triggerTurn(dir);
+    setSelectedKey(null);
     setCursorDate((prev) => {
       if (view === 'month') return addMonths(prev, dir);
       if (view === 'week') return addDays(prev, dir * 7);
-      const nextDay = addDays(prev, dir);
-      setSelectedKey(toDateKey(nextDay));
-      return nextDay;
+      return addDays(prev, dir);
     });
   };
 
@@ -559,32 +574,32 @@ export const EventCalendarBook: React.FC<EventCalendarBookProps> = ({
     const target = fromDateKey(todayKey);
     triggerTurn(target.getTime() >= cursorDate.getTime() ? 1 : -1);
     setCursorDate(target);
-    setSelectedKey(todayKey);
+    setSelectedKey(null);
   };
 
   const jumpToDateKey = (key: string, nextView?: CalendarView) => {
     const target = fromDateKey(key);
     triggerTurn(target.getTime() >= cursorDate.getTime() ? 1 : -1);
     setCursorDate(target);
-    setSelectedKey(key);
+    setSelectedKey(null);
     if (nextView) setView(nextView);
   };
 
   const handleSelectDate = (date: Date, key: string) => {
-    setSelectedKey(key);
     if (view === 'month') {
-      triggerTurn(key >= selectedKey ? 1 : -1);
+      triggerTurn(key >= todayKey ? 1 : -1);
       setCursorDate(new Date(date.getFullYear(), date.getMonth(), date.getDate()));
+      setSelectedKey(null);
       setView('day');
+      return;
     }
+    setSelectedKey((prev) => (prev === key ? null : key));
   };
 
   const handleViewChange = (nextView: CalendarView) => {
     if (nextView === view) return;
     triggerTurn(1);
-    if (nextView === 'day' || nextView === 'week') {
-      setCursorDate(fromDateKey(selectedKey));
-    }
+    setSelectedKey(null);
     setView(nextView);
   };
 
@@ -596,7 +611,7 @@ export const EventCalendarBook: React.FC<EventCalendarBookProps> = ({
       e.preventDefault();
       turnPage(1);
     } else if (e.key === 'Escape') {
-      setSelectedKey(todayKey);
+      setSelectedKey(null);
     }
   };
 
@@ -954,7 +969,7 @@ export const EventCalendarBook: React.FC<EventCalendarBookProps> = ({
                                   key={cell.key}
                                   dayNum={cell.date.getDate()}
                                   isToday={cell.key === todayKey}
-                                  isSelected={cell.key === selectedKey}
+                                  isSelected={false}
                                   inMonth={cell.inMonth}
                                   dayEvents={dayEvents}
                                   size="md"
@@ -973,63 +988,47 @@ export const EventCalendarBook: React.FC<EventCalendarBookProps> = ({
                           </div>
                         </div>
 
-                        {/* Selected Date Quick Dispatch Strip */}
+                        {/* Quick Dispatch Strip (no stale selection highlight in Monthly view) */}
                         <div className="rounded-2xl bg-[#070b12]/80 border border-white/[0.1] p-3 sm:p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]">
                           <div className="min-w-0 flex-1">
                             <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono text-slate-400">
-                              <CalendarIcon className="w-3.5 h-3.5 text-[#ff9900] shrink-0" />
-                              <span className="text-white font-bold">
-                                {(() => {
-                                  const sd = fromDateKey(selectedKey);
-                                  return `${FULL_WEEKDAYS[sd.getDay()]}, ${SHORT_MONTHS[sd.getMonth()]} ${sd.getDate()}, ${sd.getFullYear()}`;
-                                })()}
-                              </span>
-                              <span className="text-slate-600">//</span>
-                              <span>
-                                {selectedDateEvents.length === 0 ? (
-                                  'click any glowing coin or date to open day view'
-                                ) : (
-                                  <>
-                                    <span className="text-[#00f0ff] font-bold">
-                                      {selectedDateEvents.length}
-                                    </span>{' '}
-                                    session{selectedDateEvents.length > 1 ? 's' : ''}
-                                  </>
-                                )}
-                              </span>
+                              <CalendarIcon className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                              {selectedKey ? (
+                                <>
+                                  <span className="text-white font-bold">
+                                    {(() => {
+                                      const sd = fromDateKey(selectedKey);
+                                      return `${FULL_WEEKDAYS[sd.getDay()]}, ${SHORT_MONTHS[sd.getMonth()]} ${sd.getDate()}, ${sd.getFullYear()}`;
+                                    })()}
+                                  </span>
+                                  <span className="text-slate-600">//</span>
+                                  <span>
+                                    {selectedDateEvents.length === 0 ? (
+                                      'no sessions scheduled'
+                                    ) : (
+                                      <>
+                                        <span className="text-[#ffd27a] font-bold">
+                                          {selectedDateEvents.length}
+                                        </span>{' '}
+                                        session{selectedDateEvents.length > 1 ? 's' : ''}
+                                      </>
+                                    )}
+                                  </span>
+                                </>
+                              ) : (
+                                <span>
+                                  click any date or glowing coin to open its daily view
+                                </span>
+                              )}
                             </div>
-                            {selectedDateEvents.length > 0 && (
-                              <div className="flex flex-wrap gap-2 mt-2">
-                                {selectedDateEvents.map((ev) => (
-                                  <Link
-                                    key={ev.id}
-                                    href={`/event/${ev.id}`}
-                                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-mono font-semibold border transition-colors ${
-                                      ev.computedPast
-                                        ? 'bg-[#a855f7]/15 border-[#a855f7]/45 text-purple-200 hover:bg-[#a855f7]/25'
-                                        : 'bg-[#00f0ff]/15 border-[#00f0ff]/45 text-cyan-200 hover:bg-[#00f0ff]/25'
-                                    }`}
-                                  >
-                                    <span
-                                      className={`w-1.5 h-1.5 rounded-full ${
-                                        ev.computedPast ? 'bg-[#a855f7]' : 'bg-[#00f0ff]'
-                                      }`}
-                                    />
-                                    <span className="truncate max-w-[210px] sm:max-w-[280px]">
-                                      {ev.title}
-                                    </span>
-                                  </Link>
-                                ))}
-                              </div>
-                            )}
                           </div>
 
                           <button
                             type="button"
-                            onClick={() => handleViewChange('day')}
-                            className="self-start sm:self-center inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#ff9900]/15 hover:bg-[#ff9900]/25 border border-[#ff9900]/50 text-[11px] font-mono font-bold tracking-wider text-[#ffd27a] transition-colors shrink-0 uppercase"
+                            onClick={() => jumpToDateKey(todayKey, 'day')}
+                            className="self-start sm:self-center inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/50 text-[11px] font-mono font-bold tracking-wider text-emerald-300 transition-colors shrink-0 uppercase"
                           >
-                            <span>Open Day</span>
+                            <span>Open Today</span>
                             <ArrowRight className="w-3 h-3" />
                           </button>
                         </div>
@@ -1054,10 +1053,10 @@ export const EventCalendarBook: React.FC<EventCalendarBookProps> = ({
                                 ease: 'easeOut',
                               }}
                               className={`flex sm:flex-col items-start sm:items-stretch gap-3 sm:gap-3 p-3 sm:p-2.5 rounded-2xl border transition-colors ${
-                                isSelected
-                                  ? 'bg-[#ff9900]/[0.1] border-[#ff9900]/45 shadow-[0_0_20px_rgba(255,153,0,0.12)]'
-                                  : isToday
-                                    ? 'bg-white/[0.04] border-[#ff9900]/30'
+                                isToday
+                                  ? 'bg-emerald-500/[0.08] border-emerald-400/40 shadow-[0_0_20px_rgba(16,185,129,0.12)]'
+                                  : isSelected
+                                    ? 'bg-white/[0.06] border-white/[0.22]'
                                     : 'bg-[#070b12]/65 border-white/[0.08]'
                               }`}
                             >
@@ -1125,33 +1124,49 @@ export const EventCalendarBook: React.FC<EventCalendarBookProps> = ({
                       </div>
                     )}
 
-                    {view === 'day' && (
+                    {view === 'day' && (() => {
+                      const currentDayKey = toDateKey(cursorDate);
+                      const currentDayEvents = eventsByDate.get(currentDayKey) || [];
+                      const isCurrentToday = currentDayKey === todayKey;
+                      const currentHasUpcoming = currentDayEvents.some((e) => !e.computedPast);
+                      const currentHasEvents = currentDayEvents.length > 0;
+
+                      const dialBorder = isCurrentToday && currentHasUpcoming
+                        ? 'aws-green-gold-flow'
+                        : currentHasUpcoming
+                          ? 'bg-gradient-to-br from-[#fff5b8] via-[#ff9900] to-[#b45309]'
+                          : currentHasEvents
+                            ? 'bg-gradient-to-br from-[#f5d0fe] via-[#a855f7] to-[#581c87]'
+                            : isCurrentToday
+                              ? 'bg-gradient-to-br from-[#6ee7b7] via-[#10b981] to-[#047857]'
+                              : 'bg-gradient-to-br from-white/25 via-white/10 to-white/20';
+
+                      const dialShadow = isCurrentToday && currentHasUpcoming
+                        ? 'drop-shadow(0 0 22px rgba(16,185,129,0.5)) drop-shadow(0 0 14px rgba(255,153,0,0.45))'
+                        : currentHasUpcoming
+                          ? 'drop-shadow(0 0 24px rgba(255,153,0,0.45))'
+                          : currentHasEvents
+                            ? 'drop-shadow(0 0 22px rgba(168,85,247,0.45))'
+                            : isCurrentToday
+                              ? 'drop-shadow(0 0 22px rgba(16,185,129,0.45))'
+                              : undefined;
+
+                      return (
                       <div className="flex-1 flex flex-col md:flex-row gap-6 items-stretch">
                         {/* Left Hero Minecraft-Circle / Coin Date Dial */}
                         <div className="md:w-60 shrink-0 rounded-2xl bg-[#070b12]/75 border border-white/[0.1] p-6 flex flex-col items-center justify-center text-center gap-4">
-                          <span className="text-[11px] font-mono uppercase tracking-[0.25em] text-[#ff9900] font-bold">
+                          <span className={`text-[11px] font-mono uppercase tracking-[0.25em] font-bold ${isCurrentToday ? 'text-emerald-400' : 'text-[#ff9900]'}`}>
                             {WEEKDAYS[cursorDate.getDay()]}
                           </span>
                           <motion.div
                             initial={prefersReducedMotion ? false : { scale: 0.78, rotateY: -40 }}
                             animate={{ scale: 1, rotateY: 0 }}
                             transition={{ type: 'spring', stiffness: 220, damping: 18 }}
-                            style={{
-                              filter:
-                                (eventsByDate.get(toDateKey(cursorDate)) || []).length > 0
-                                  ? 'drop-shadow(0 0 24px rgba(255,153,0,0.45))'
-                                  : 'drop-shadow(0 0 18px rgba(0,240,255,0.2))',
-                            }}
-                            className={`w-32 h-32 mc-circle p-[4px] ${
-                              (eventsByDate.get(toDateKey(cursorDate)) || []).some((e) => !e.computedPast)
-                                ? 'bg-gradient-to-br from-[#fff5b8] via-[#ff9900] to-[#b45309]'
-                                : (eventsByDate.get(toDateKey(cursorDate)) || []).length > 0
-                                  ? 'bg-gradient-to-br from-[#f5d0fe] via-[#a855f7] to-[#581c87]'
-                                  : 'bg-gradient-to-br from-[#ff9900]/70 via-white/25 to-[#00f0ff]/60'
-                            }`}
+                            style={{ filter: dialShadow }}
+                            className={`w-32 h-32 mc-circle p-[4px] ${dialBorder}`}
                           >
                             <div className="w-full h-full mc-circle bg-[#0c121e] flex flex-col items-center justify-center">
-                              <span className="text-4xl font-black font-mono tabular-nums bg-gradient-to-b from-white to-[#ffd27a] bg-clip-text text-transparent leading-none">
+                              <span className={`text-4xl font-black font-mono tabular-nums bg-clip-text text-transparent leading-none ${isCurrentToday && !currentHasUpcoming ? 'bg-gradient-to-b from-white to-emerald-400' : 'bg-gradient-to-b from-white to-[#ffd27a]'}`}>
                                 {cursorDate.getDate()}
                               </span>
                               <span className="text-[11px] font-mono font-bold text-slate-300 mt-1.5 uppercase tracking-wider">
@@ -1160,8 +1175,8 @@ export const EventCalendarBook: React.FC<EventCalendarBookProps> = ({
                             </div>
                           </motion.div>
                           <div className="flex flex-col items-center gap-1.5">
-                            {toDateKey(cursorDate) === todayKey && (
-                              <span className="px-3 py-0.5 rounded-full bg-[#ff9900]/20 border border-[#ff9900]/50 text-[10px] font-mono font-bold tracking-widest text-[#ffd27a] uppercase">
+                            {isCurrentToday && (
+                              <span className="px-3 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/50 text-[10px] font-mono font-bold tracking-widest text-emerald-300 uppercase">
                                 TODAY
                               </span>
                             )}
@@ -1285,19 +1300,24 @@ export const EventCalendarBook: React.FC<EventCalendarBookProps> = ({
                           )}
                         </div>
                       </div>
-                    )}
+                      );
+                    })()}
                   </div>
 
                   {/* Page Footer Legend */}
                   <div className="relative z-10 flex flex-wrap items-center justify-between gap-3 mt-5 pt-3 border-t border-white/[0.1] text-[10px] font-mono text-slate-400 tracking-wider uppercase">
                     <div className="flex flex-wrap items-center gap-4">
                       <span className="inline-flex items-center gap-1.5">
-                        <span className="w-3 h-3 mc-circle bg-[#ff9900] inline-block" />
-                        Today / Selected
+                        <span className="w-3 h-3 mc-circle bg-emerald-400 inline-block shadow-[0_0_8px_#10b981]" />
+                        Today
+                      </span>
+                      <span className="inline-flex items-center gap-1.5">
+                        <span className="w-3 h-3 mc-circle aws-green-gold-flow inline-block shadow-[0_0_8px_#10b981]" />
+                        Today + Event
                       </span>
                       <span className="inline-flex items-center gap-1.5">
                         <span className="w-3 h-3 mc-circle bg-gradient-to-br from-[#fff5b8] to-[#ff9900] inline-block shadow-[0_0_8px_#ff9900]" />
-                        Live Coin
+                        Upcoming Coin
                       </span>
                       <span className="inline-flex items-center gap-1.5">
                         <span className="w-3 h-3 mc-circle bg-gradient-to-br from-[#f5d0fe] to-[#a855f7] inline-block shadow-[0_0_8px_#a855f7]" />
