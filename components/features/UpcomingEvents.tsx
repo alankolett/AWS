@@ -1,5 +1,6 @@
 import React from 'react';
 import { EventCard } from '@/components/features/EventCard';
+import { EventCalendarBook } from '@/components/features/EventCalendarBook';
 import { createServerClient } from '@supabase/ssr';
 import { cookies } from 'next/headers';
 import { EventSession } from '@/lib/types';
@@ -121,6 +122,11 @@ export const UpcomingEvents = async ({ pinnedEventId, pinnedEventIds }: Upcoming
               <span className="text-[#00f0ff] font-bold">{upcomingEvents.length}</span> upcoming {upcomingEvents.length === 1 ? 'session' : 'sessions'} scheduled
             </div>
           </div>
+
+          <EventCalendarBook
+            events={allEvents}
+            initialDateKey={new Date().toISOString().slice(0, 10)}
+          />
 
           {upcomingEvents.length === 0 ? (
             <div className="p-12 sm:p-16 text-center rounded-3xl bg-[#0f141c]/80 border border-white/[0.08] space-y-4 max-w-3xl mx-auto">
