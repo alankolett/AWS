@@ -17,6 +17,7 @@
 # misc
 .DS_Store
 *.pem
+/AWS_temp/
 
 # debug
 npm-debug.log*
