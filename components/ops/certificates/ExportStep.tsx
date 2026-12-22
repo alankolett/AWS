@@ -71,6 +71,16 @@ const FORMAT_OPTIONS: readonly FormatOption[] = [
   },
 ] as const;
 
+function isAbortError(err: unknown): boolean {
+  return (
+    (err instanceof Error && err.name === 'AbortError') ||
+    (typeof err === 'object' &&
+      err !== null &&
+      'name' in err &&
+      err.name === 'AbortError')
+  );
+}
+
 export function ExportStep({
   template,
   roster,
@@ -80,6 +90,7 @@ export function ExportStep({
   onReset,
 }: ExportStepProps) {
   const abortRef = useRef<AbortController | null>(null);
+  const mountedRef = useRef(true);
 
   const [format, setFormat] = useState<ExportFormat>('pdf-zip');
   const [status, setStatus] = useState<ExportStatus>('idle');
@@ -92,7 +103,9 @@ export function ExportStep({
   const [error, setError] = useState('');
 
   useEffect(() => {
+    mountedRef.current = true;
     return () => {
+      mountedRef.current = false;
       abortRef.current?.abort();
     };
   }, []);
@@ -135,12 +148,17 @@ export function ExportStep({
         batchName: roster.eventTitle || roster.sourceLabel,
         signal: controller.signal,
         onProgress: (nextProgress) => {
+          if (controller.signal.aborted || !mountedRef.current) return;
           setProgress(nextProgress);
         },
       });
 
       if (abortRef.current === controller) {
         abortRef.current = null;
+      }
+
+      if (controller.signal.aborted || !mountedRef.current) {
+        return;
       }
 
       setResult(batch);
@@ -150,8 +168,14 @@ export function ExportStep({
         abortRef.current = null;
       }
 
-      if (err instanceof DOMException && err.name === 'AbortError') {
-        setStatus('idle');
+      if (controller.signal.aborted || isAbortError(err)) {
+        if (mountedRef.current) {
+          setStatus('idle');
+        }
+        return;
+      }
+
+      if (!mountedRef.current) {
         return;
       }
 

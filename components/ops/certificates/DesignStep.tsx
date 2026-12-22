@@ -25,9 +25,11 @@ import {
 } from 'lucide-react';
 import {
   FONT_OPTIONS,
+  availableWeightsForFont,
   createStaticTextLayer,
   defaultTextLayers,
   fontUsesSingleWeight,
+  normalizeFontWeight,
 } from '@/lib/certificates/canvas';
 import { clamp } from '@/lib/certificates/format';
 import type {
@@ -232,9 +234,17 @@ export function DesignStep({
   const selectedFontMeta = selectedLayer
     ? FONT_OPTIONS.find((option) => option.value === selectedLayer.fontFamily)
     : undefined;
+  const availableWeights = selectedLayer
+    ? availableWeightsForFont(selectedLayer.fontFamily)
+    : ([400] as const);
   const singleWeightLocked = selectedLayer
     ? fontUsesSingleWeight(selectedLayer.fontFamily)
     : false;
+  const effectiveSelectedWeight = selectedLayer
+    ? normalizeFontWeight(selectedLayer.fontFamily, selectedLayer.fontWeight)
+    : 400;
+  const hasRestrictedWeights =
+    !singleWeightLocked && availableWeights.length < WEIGHT_OPTIONS.length;
   const isHexValid = HEX_COLOR_PATTERN.test(hexDraft);
 
   return (
@@ -629,11 +639,13 @@ export function DesignStep({
                 <select
                   id="layer-font-select"
                   value={selectedLayer.fontFamily}
-                  onChange={(event) =>
+                  onChange={(event) => {
+                    const nextFont = event.target.value as CertificateFont;
                     updateLayer(selectedLayer.id, {
-                      fontFamily: event.target.value as CertificateFont,
-                    })
-                  }
+                      fontFamily: nextFont,
+                      fontWeight: normalizeFontWeight(nextFont, selectedLayer.fontWeight),
+                    });
+                  }}
                   className="w-full rounded-lg border border-white/[0.1] bg-[#080b10] px-2.5 py-1.5 font-sans text-xs text-white focus:border-[#ff9900]/70 focus:outline-none"
                 >
                   {FONT_OPTIONS.map((option) => (
@@ -703,23 +715,34 @@ export function DesignStep({
                 <select
                   id="layer-weight-select"
                   disabled={singleWeightLocked}
-                  value={singleWeightLocked ? 400 : selectedLayer.fontWeight}
+                  value={effectiveSelectedWeight}
                   onChange={(event) =>
                     updateLayer(selectedLayer.id, {
-                      fontWeight: Number(event.target.value) as 400 | 600 | 700,
+                      fontWeight: normalizeFontWeight(
+                        selectedLayer.fontFamily,
+                        Number(event.target.value) as 400 | 600 | 700,
+                      ),
                     })
                   }
                   className="w-full rounded-lg border border-white/[0.1] bg-[#080b10] px-2.5 py-1.5 font-sans text-xs text-white focus:border-[#ff9900]/70 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                  {WEIGHT_OPTIONS.map((option) => (
-                    <option key={option.value} value={option.value}>
-                      {option.label}
-                    </option>
-                  ))}
+                  {WEIGHT_OPTIONS.map((option) => {
+                    const supported = availableWeights.includes(option.value);
+                    return (
+                      <option key={option.value} value={option.value} disabled={!supported}>
+                        {supported ? option.label : `${option.label} (unavailable)`}
+                      </option>
+                    );
+                  })}
                 </select>
                 {singleWeightLocked && (
                   <p className="font-sans text-[11px] text-slate-500">
                     This typeface only ships in a single weight.
+                  </p>
+                )}
+                {hasRestrictedWeights && (
+                  <p className="font-sans text-[11px] text-slate-500">
+                    Unavailable weights are disabled for this typeface.
                   </p>
                 )}
               </div>

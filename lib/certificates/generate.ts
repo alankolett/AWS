@@ -83,54 +83,61 @@ export async function generateBatch({
 
   const zip = JSZipCtor ? new JSZipCtor() : null;
   let combinedPdf: InstanceType<NonNullable<typeof JsPdfCtor>> | null = null;
+  const workCanvas = document.createElement('canvas');
 
-  for (let index = 0; index < names.length; index += 1) {
-    throwIfAborted(signal);
+  try {
+    for (let index = 0; index < names.length; index += 1) {
+      throwIfAborted(signal);
 
-    const attendee = names[index];
-    const canvas = renderCertificateCanvas(image, attendee, layers);
+      const attendee = names[index];
+      const canvas = renderCertificateCanvas(image, attendee, layers, workCanvas);
 
-    if (format === 'pdf-zip' && JsPdfCtor && zip) {
-      const safeName = nextUniqueFileName(attendee, seen);
-      const dataUrl = canvas.toDataURL('image/jpeg', JPEG_QUALITY);
-      const pdf = new JsPdfCtor({
-        orientation,
-        unit: 'px',
-        format: [width, height],
-        compress: true,
-        hotfixes: ['px_scaling'],
-      });
-      pdf.addImage(dataUrl, 'JPEG', 0, 0, width, height, undefined, 'FAST');
-      zip.file(`${safeName}.pdf`, pdf.output('arraybuffer'));
-    } else if (format === 'png-zip' && zip) {
-      const safeName = nextUniqueFileName(attendee, seen);
-      const pngBlob = await canvasBlob(canvas, 'image/png');
-      zip.file(`${safeName}.png`, pngBlob);
-    } else if (format === 'combined-pdf' && JsPdfCtor) {
-      const dataUrl = canvas.toDataURL('image/jpeg', JPEG_QUALITY);
-      if (!combinedPdf) {
-        combinedPdf = new JsPdfCtor({
+      if (format === 'pdf-zip' && JsPdfCtor && zip) {
+        const safeName = nextUniqueFileName(attendee, seen);
+        const dataUrl = canvas.toDataURL('image/jpeg', JPEG_QUALITY);
+        const pdf = new JsPdfCtor({
           orientation,
           unit: 'px',
           format: [width, height],
           compress: true,
           hotfixes: ['px_scaling'],
         });
-      } else {
-        combinedPdf.addPage([width, height], orientation);
+        pdf.addImage(dataUrl, 'JPEG', 0, 0, width, height, undefined, 'FAST');
+        zip.file(`${safeName}.pdf`, pdf.output('arraybuffer'));
+      } else if (format === 'png-zip' && zip) {
+        const safeName = nextUniqueFileName(attendee, seen);
+        const pngBlob = await canvasBlob(canvas, 'image/png');
+        throwIfAborted(signal);
+        zip.file(`${safeName}.png`, pngBlob);
+      } else if (format === 'combined-pdf' && JsPdfCtor) {
+        const dataUrl = canvas.toDataURL('image/jpeg', JPEG_QUALITY);
+        if (!combinedPdf) {
+          combinedPdf = new JsPdfCtor({
+            orientation,
+            unit: 'px',
+            format: [width, height],
+            compress: true,
+            hotfixes: ['px_scaling'],
+          });
+        } else {
+          combinedPdf.addPage([width, height], orientation);
+        }
+        combinedPdf.addImage(dataUrl, 'JPEG', 0, 0, width, height, undefined, 'FAST');
       }
-      combinedPdf.addImage(dataUrl, 'JPEG', 0, 0, width, height, undefined, 'FAST');
-    }
 
-    onProgress?.({
-      completed: index + 1,
-      total: names.length,
-      attendee,
-    });
+      onProgress?.({
+        completed: index + 1,
+        total: names.length,
+        attendee,
+      });
 
-    if ((index + 1) % YIELD_INTERVAL === 0 && index + 1 < names.length) {
-      await yieldToBrowser();
+      if ((index + 1) % YIELD_INTERVAL === 0 && index + 1 < names.length) {
+        await yieldToBrowser();
+      }
     }
+  } finally {
+    workCanvas.width = 0;
+    workCanvas.height = 0;
   }
 
   throwIfAborted(signal);
@@ -150,6 +157,7 @@ export async function generateBatch({
       compression: 'DEFLATE',
       compressionOptions: { level: ZIP_COMPRESSION_LEVEL },
     });
+    throwIfAborted(signal);
   }
 
   return {

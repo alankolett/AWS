@@ -53,10 +53,25 @@ export function fileSafeName(value: string): string {
 export function nextUniqueFileName(name: string, seen: Map<string, number>): string {
   const base = fileSafeName(name);
   const key = base.toLowerCase();
-  const nextCount = (seen.get(key) ?? 0) + 1;
-  seen.set(key, nextCount);
 
-  return nextCount === 1 ? base : `${base}-${nextCount}`;
+  if (!seen.has(key)) {
+    seen.set(key, 1);
+    return base;
+  }
+
+  let suffix = seen.get(key)! + 1;
+  let candidate = `${base}-${suffix}`;
+  let candidateKey = candidate.toLowerCase();
+
+  while (seen.has(candidateKey)) {
+    suffix += 1;
+    candidate = `${base}-${suffix}`;
+    candidateKey = candidate.toLowerCase();
+  }
+
+  seen.set(key, suffix);
+  seen.set(candidateKey, 1);
+  return candidate;
 }
 
 export function slugifyBatchName(value: string): string {

@@ -103,6 +103,7 @@ export function CertificateStudio() {
   const mountedRef = useRef(true);
   const templateRef = useRef<TemplateAsset | null>(null);
   const autoFetchedEventRef = useRef(false);
+  const attendanceRequestSeqRef = useRef(0);
   const noticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const noticeCounterRef = useRef(0);
 
@@ -152,31 +153,40 @@ export function CertificateStudio() {
       setEventsLoading(true);
       setEventsLoadError('');
 
-      const result = await getCertificateEventsAction();
-      if (cancelled) return;
+      try {
+        const result = await getCertificateEventsAction();
+        if (cancelled) return;
 
-      if (result.error) {
+        if (result.error) {
+          setEvents([]);
+          setEventsLoadError(result.error);
+          setRosterError(result.error);
+          return;
+        }
+
+        setEvents(result.events);
+        const matchedEvent = preselectedEventId
+          ? result.events.find((ev) => ev.id === preselectedEventId)
+          : undefined;
+
+        if (matchedEvent) {
+          setSelectedEventId(matchedEvent.id);
+        } else if (result.events.length > 0) {
+          setSelectedEventId(result.events[0].id);
+        } else {
+          setSelectedEventId('');
+        }
+      } catch (error: unknown) {
+        if (cancelled) return;
+        const message = extractErrorMessage(error, 'Failed to load events.');
         setEvents([]);
-        setEventsLoadError(result.error);
-        setRosterError(result.error);
-        setEventsLoading(false);
-        return;
+        setEventsLoadError(message);
+        setRosterError(message);
+      } finally {
+        if (!cancelled) {
+          setEventsLoading(false);
+        }
       }
-
-      setEvents(result.events);
-      const matchedEvent = preselectedEventId
-        ? result.events.find((ev) => ev.id === preselectedEventId)
-        : undefined;
-
-      if (matchedEvent) {
-        setSelectedEventId(matchedEvent.id);
-      } else if (result.events.length > 0) {
-        setSelectedEventId(result.events[0].id);
-      } else {
-        setSelectedEventId('');
-      }
-
-      setEventsLoading(false);
     }
 
     void loadEvents();
@@ -191,12 +201,15 @@ export function CertificateStudio() {
       const targetId = eventId.trim();
       if (!targetId) return;
 
+      const requestSeq = attendanceRequestSeqRef.current + 1;
+      attendanceRequestSeqRef.current = requestSeq;
+
       setFetchingAttendance(true);
       setRosterError('');
 
       try {
         const result = await fetchEventAttendanceRosterAction(targetId);
-        if (!mountedRef.current) return;
+        if (!mountedRef.current || requestSeq !== attendanceRequestSeqRef.current) return;
 
         if (result.error || !result.event) {
           const message =
@@ -223,7 +236,7 @@ export function CertificateStudio() {
           );
         }
       } catch (error: unknown) {
-        if (!mountedRef.current) return;
+        if (!mountedRef.current || requestSeq !== attendanceRequestSeqRef.current) return;
         const message = extractErrorMessage(
           error,
           'Could not process event attendance rows.',
@@ -231,7 +244,7 @@ export function CertificateStudio() {
         setRosterError(message);
         pushNotice('error', message);
       } finally {
-        if (mountedRef.current) {
+        if (mountedRef.current && requestSeq === attendanceRequestSeqRef.current) {
           setFetchingAttendance(false);
         }
       }
@@ -399,6 +412,8 @@ export function CertificateStudio() {
   );
 
   const handleClearRoster = useCallback(() => {
+    attendanceRequestSeqRef.current += 1;
+    setFetchingAttendance(false);
     setRoster(null);
     setRosterError('');
     setSampleIndex(0);
@@ -433,6 +448,8 @@ export function CertificateStudio() {
   );
 
   const handleConfirmReset = useCallback(() => {
+    attendanceRequestSeqRef.current += 1;
+    setFetchingAttendance(false);
     releaseTemplate(templateRef.current);
     templateRef.current = null;
     setTemplate(null);

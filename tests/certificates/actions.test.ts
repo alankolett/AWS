@@ -28,6 +28,7 @@ interface QueryResult<T = unknown> {
 
 interface MockTableConfig {
   selectResult?: QueryResult;
+  resolveSelect?: (record: RecordedCall) => QueryResult;
   singleResult?: QueryResult;
   maybeSingleResult?: QueryResult;
 }
@@ -36,6 +37,8 @@ interface RecordedCall {
   table: string;
   selectCols?: string;
   eqCalls: Array<[string, unknown]>;
+  inCalls: Array<[string, unknown[]]>;
+  rangeCalls: Array<[number, number]>;
   orderCalls: Array<[string, { ascending?: boolean } | undefined]>;
 }
 
@@ -58,11 +61,16 @@ function createMockSupabaseClient(options: {
       const record: RecordedCall = {
         table,
         eqCalls: [],
+        inCalls: [],
+        rangeCalls: [],
         orderCalls: [],
       };
       calls.push(record);
       const config = tables[table] ?? {};
-      const defaultResult: QueryResult = config.selectResult ?? { data: [], error: null };
+      const getResult = (): QueryResult =>
+        config.resolveSelect
+          ? config.resolveSelect(record)
+          : (config.selectResult ?? { data: [], error: null });
 
       const builder = {
         select: vi.fn((cols: string) => {
@@ -73,16 +81,26 @@ function createMockSupabaseClient(options: {
           record.eqCalls.push([col, val]);
           return builder;
         }),
+        in: vi.fn((col: string, vals: unknown[]) => {
+          record.inCalls.push([col, vals]);
+          return builder;
+        }),
+        range: vi.fn((from: number, to: number) => {
+          record.rangeCalls.push([from, to]);
+          return builder;
+        }),
         order: vi.fn((col: string, opts?: { ascending?: boolean }) => {
           record.orderCalls.push([col, opts]);
           return builder;
         }),
-        single: vi.fn().mockResolvedValue(config.singleResult ?? defaultResult),
-        maybeSingle: vi.fn().mockResolvedValue(config.maybeSingleResult ?? defaultResult),
+        single: vi.fn().mockImplementation(() => Promise.resolve(config.singleResult ?? getResult())),
+        maybeSingle: vi
+          .fn()
+          .mockImplementation(() => Promise.resolve(config.maybeSingleResult ?? getResult())),
         then: (
           onfulfilled?: (value: QueryResult) => unknown,
           onrejected?: (reason: unknown) => unknown
-        ) => Promise.resolve(defaultResult).then(onfulfilled, onrejected),
+        ) => Promise.resolve(getResult()).then(onfulfilled, onrejected),
       };
 
       return builder;
@@ -270,9 +288,79 @@ describe('certificate server actions', () => {
       const result = await getCertificateEventsAction();
       expect(result).toEqual({ events: [], error: 'attendance query failed' });
     });
+
+    it('paginates event_attendance in 1,000-row chunks so counts never truncate', async () => {
+      setupSession('admin');
+      const allRows = [
+        ...Array.from({ length: 1000 }, () => ({ event_id: 'evt-big' })),
+        ...Array.from({ length: 250 }, () => ({ event_id: 'evt-big' })),
+        ...Array.from({ length: 5 }, () => ({ event_id: 'evt-small' })),
+      ];
+      const admin = createMockSupabaseClient({
+        tables: {
+          events: {
+            selectResult: {
+              data: [
+                {
+                  id: 'evt-big',
+                  title: 'Summit',
+                  event_date: '2026-12-01',
+                  type: 'workshop',
+                  is_past: false,
+                },
+                {
+                  id: 'evt-small',
+                  title: 'Meetup',
+                  event_date: '2026-11-01',
+                  type: 'meetup',
+                  is_past: true,
+                },
+              ],
+              error: null,
+            },
+          },
+          event_attendance: {
+            resolveSelect: (record) => {
+              const [from, to] = record.rangeCalls[0] ?? [0, 999];
+              return { data: allRows.slice(from, to + 1), error: null };
+            },
+          },
+        },
+      });
+      mockCreateClient.mockReturnValue(admin.client);
+
+      const result = await getCertificateEventsAction();
+      expect(result.error).toBeUndefined();
+      expect(result.events).toEqual([
+        expect.objectContaining({ id: 'evt-big', attendanceCount: 1250 }),
+        expect.objectContaining({ id: 'evt-small', attendanceCount: 5 }),
+      ]);
+
+      const attendanceCalls = admin.calls.filter((c) => c.table === 'event_attendance');
+      expect(attendanceCalls.map((c) => c.rangeCalls[0])).toEqual([
+        [0, 999],
+        [1000, 1999],
+      ]);
+    });
   });
 
   describe('fetchEventAttendanceRosterAction', () => {
+    it('rejects non-string eventId without throwing or querying the database', async () => {
+      setupSession('admin');
+      const admin = createMockSupabaseClient({});
+      mockCreateClient.mockReturnValue(admin.client);
+
+      const nullRes = await fetchEventAttendanceRosterAction(null as unknown as string);
+      expect(nullRes.rows).toEqual([]);
+      expect(nullRes.error).toMatch(/event/i);
+
+      const numRes = await fetchEventAttendanceRosterAction(123 as unknown as string);
+      expect(numRes.rows).toEqual([]);
+      expect(numRes.error).toMatch(/event/i);
+
+      expect(mockCreateClient).not.toHaveBeenCalled();
+    });
+
     it('rejects blank eventId without querying the database', async () => {
       setupSession('admin');
       const admin = createMockSupabaseClient({});
@@ -469,7 +557,7 @@ describe('certificate server actions', () => {
           id: 'att-1',
           student_name: 'Ada Lovelace',
           prn: 'PRN001',
-          builder_id: 'BLD-1',
+          builder_id: 'bld-1',
           branch: 'CS & IT',
           year: '3rd Year',
           college: 'SSPU',
@@ -479,7 +567,7 @@ describe('certificate server actions', () => {
           id: 'att-2',
           student_name: 'Scan Fallback Name',
           prn: 'N/A',
-          builder_id: '  BLD-2  ',
+          builder_id: 'bld-2',
           branch: 'AI & ML',
           year: '4th Year',
           college: 'SSPU Pune',
@@ -489,7 +577,7 @@ describe('certificate server actions', () => {
           id: 'att-3',
           student_name: 'Grace Hopper',
           prn: 'PRN003',
-          builder_id: 'BLD-3',
+          builder_id: 'bld-3',
           branch: 'Computer Science',
           year: '4th Year',
           college: 'Symbiosis Skills University',
@@ -505,6 +593,221 @@ describe('certificate server actions', () => {
       const attendanceCall = admin.calls.find((c) => c.table === 'event_attendance');
       expect(attendanceCall?.eqCalls).toEqual([['event_id', 'evt-1']]);
       expect(attendanceCall?.orderCalls).toEqual([['scanned_at', { ascending: true }]]);
+      expect(attendanceCall?.rangeCalls).toEqual([[0, 1000]]);
+
+      const attendeeCalls = admin.calls.filter((c) => c.table === 'attendee_users');
+      expect(attendeeCalls.some((c) => c.inCalls.length > 0)).toBe(true);
+      const prnInCall = attendeeCalls.find((c) => c.inCalls[0]?.[0] === 'prn');
+      expect(prnInCall?.inCalls[0]?.[1]).toEqual(['PRN001', 'PRN003']);
+      const builderInCall = attendeeCalls.find((c) => c.inCalls[0]?.[0] === 'builder_id');
+      expect(builderInCall?.inCalls[0]?.[1]).toEqual(['bld-1', 'bld-2', 'bld-3']);
+    });
+
+    it('rejects events with more than 1,000 attendance records', async () => {
+      setupSession('admin');
+      const eventRecord = {
+        id: 'evt-huge',
+        title: 'Mega Conf',
+        event_date: '2026-12-01',
+        type: 'conference',
+        is_past: false,
+      };
+      const rows1001 = Array.from({ length: 1001 }, (_, i) => ({
+        id: `att-${i}`,
+        user_id: `u-${i}`,
+        prn: null,
+        builder_id: null,
+        student_name: `Attendee ${i}`,
+        college: null,
+        branch: null,
+        year: null,
+        scanned_at: '2026-12-01T09:00:00Z',
+      }));
+      const admin = createMockSupabaseClient({
+        tables: {
+          events: {
+            singleResult: { data: eventRecord, error: null },
+            maybeSingleResult: { data: eventRecord, error: null },
+          },
+          event_attendance: {
+            selectResult: { data: rows1001, error: null },
+          },
+        },
+      });
+      mockCreateClient.mockReturnValue(admin.client);
+
+      const result = await fetchEventAttendanceRosterAction('evt-huge');
+      expect(result.rows).toEqual([]);
+      expect(result.error).toBe(
+        'This event has more than 1,000 attendance records; batching above 1,000 is not supported yet.'
+      );
+      expect(admin.calls.find((c) => c.table === 'event_attendance')?.rangeCalls).toEqual([
+        [0, 1000],
+      ]);
+      expect(admin.calls.some((c) => c.table === 'attendee_users')).toBe(false);
+    });
+
+    it('surfaces enrichment query errors instead of silently falling back', async () => {
+      setupSession('admin');
+      const eventRecord = {
+        id: 'evt-err',
+        title: 'Err Workshop',
+        event_date: '2026-12-01',
+        type: 'workshop',
+        is_past: false,
+      };
+      const admin = createMockSupabaseClient({
+        tables: {
+          events: {
+            singleResult: { data: eventRecord, error: null },
+            maybeSingleResult: { data: eventRecord, error: null },
+          },
+          event_attendance: {
+            selectResult: {
+              data: [
+                {
+                  id: 'att-1',
+                  user_id: 'u-1',
+                  prn: null,
+                  builder_id: null,
+                  student_name: 'Stale Name',
+                  college: null,
+                  branch: null,
+                  year: null,
+                  scanned_at: '2026-12-01T09:00:00Z',
+                },
+              ],
+              error: null,
+            },
+          },
+          attendee_users: {
+            selectResult: { data: null, error: { message: 'attendee_users unavailable' } },
+          },
+          profiles: {
+            selectResult: { data: [], error: null },
+          },
+        },
+      });
+      mockCreateClient.mockReturnValue(admin.client);
+
+      const result = await fetchEventAttendanceRosterAction('evt-err');
+      expect(result).toEqual({ rows: [], error: 'attendee_users unavailable' });
+    });
+
+    it('prevents namespace collisions and prefers exact user_id in profiles over weaker attendee_users builder_id match', async () => {
+      setupSession('admin');
+      const eventRecord = {
+        id: 'evt-prec',
+        title: 'Precedence Test',
+        event_date: '2026-12-01',
+        type: 'workshop',
+        is_past: false,
+      };
+      const admin = createMockSupabaseClient({
+        tables: {
+          events: {
+            singleResult: { data: eventRecord, error: null },
+            maybeSingleResult: { data: eventRecord, error: null },
+          },
+          event_attendance: {
+            selectResult: {
+              data: [
+                {
+                  id: 'att-collision',
+                  user_id: 'u-unknown',
+                  prn: '  abc123  ',
+                  builder_id: null,
+                  student_name: 'Fallback Student',
+                  college: null,
+                  branch: null,
+                  year: null,
+                  scanned_at: '2026-12-01T09:00:00Z',
+                },
+                {
+                  id: 'att-strength',
+                  user_id: 'u-profile-exact',
+                  prn: 'N/A',
+                  builder_id: 'SHARED-BLD',
+                  student_name: 'Scan Name',
+                  college: null,
+                  branch: null,
+                  year: null,
+                  scanned_at: '2026-12-01T09:05:00Z',
+                },
+              ],
+              error: null,
+            },
+          },
+          attendee_users: {
+            selectResult: {
+              data: [
+                {
+                  id: 'u-wrong-builder',
+                  full_name: 'Wrong Builder Collision',
+                  college: 'Wrong College',
+                  prn: 'DIFFERENT',
+                  branch: 'Other',
+                  year: '1st Year',
+                  builder_id: 'abc123',
+                },
+                {
+                  id: 'u-right-prn',
+                  full_name: 'Right PRN Student',
+                  college: 'SSPU',
+                  prn: 'ABC123',
+                  branch: 'CS',
+                  year: '2nd Year',
+                  builder_id: 'bld-right',
+                },
+                {
+                  id: 'u-weak-attendee',
+                  full_name: 'Weak Builder Match',
+                  college: 'Other College',
+                  prn: 'n/a ',
+                  branch: 'ECE',
+                  year: '1st Year',
+                  builder_id: 'shared-bld',
+                },
+              ],
+              error: null,
+            },
+          },
+          profiles: {
+            selectResult: {
+              data: [
+                {
+                  id: 'u-profile-exact',
+                  full_name: 'Exact Profile Member',
+                  college: 'SSPU',
+                  prn: 'PROF001',
+                  branch: 'CS & IT',
+                  year: '4th Year',
+                  builder_id: 'prof-bld',
+                },
+              ],
+              error: null,
+            },
+          },
+        },
+      });
+      mockCreateClient.mockReturnValue(admin.client);
+
+      const result = await fetchEventAttendanceRosterAction('evt-prec');
+      expect(result.error).toBeUndefined();
+      expect(result.rows).toEqual([
+        expect.objectContaining({
+          id: 'att-collision',
+          student_name: 'Right PRN Student',
+          prn: 'ABC123',
+          builder_id: 'bld-right',
+        }),
+        expect.objectContaining({
+          id: 'att-strength',
+          student_name: 'Exact Profile Member',
+          prn: 'PROF001',
+          builder_id: 'prof-bld',
+        }),
+      ]);
     });
   });
 });

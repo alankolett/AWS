@@ -6,7 +6,7 @@ import { Move } from 'lucide-react';
 import {
   ensureCertificateFonts,
   fittedFontSize,
-  fontUsesSingleWeight,
+  normalizeFontWeight,
   resolveLayerText,
 } from '@/lib/certificates/canvas';
 import { clamp } from '@/lib/certificates/format';
@@ -106,7 +106,10 @@ export function CertificateCanvas({
     () =>
       layers
         .filter((layer) => layer.visible)
-        .map((layer) => `${layer.fontFamily}:${layer.fontWeight}:${layer.fontSize}`)
+        .map(
+          (layer) =>
+            `${layer.fontFamily}:${normalizeFontWeight(layer.fontFamily, layer.fontWeight)}`,
+        )
         .join('|'),
     [layers],
   );
@@ -127,7 +130,7 @@ export function CertificateCanvas({
     return () => {
       cancelled = true;
     };
-    // fontKey captures font family/weight/size changes without refetching on drag moves.
+    // fontKey captures visible font family/normalized weight pairs without refetching on drag moves or size changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fontKey]);
 
@@ -306,9 +309,10 @@ export function CertificateCanvas({
             const isSelected = editable && layer.id === selectedLayerId;
             const isDragging = draggingLayerId === layer.id;
             const hasText = resolved.trim().length > 0;
-            const effectiveWeight = fontUsesSingleWeight(layer.fontFamily)
-              ? 400
-              : layer.fontWeight;
+            const effectiveWeight = normalizeFontWeight(
+              layer.fontFamily,
+              layer.fontWeight,
+            );
 
             if (!hasText && !editable) {
               return null;

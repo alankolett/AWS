@@ -108,12 +108,45 @@ async function verifyCertificatePrivilege(): Promise<AuthResult> {
   return { authorized: true };
 }
 
+const ATTENDANCE_PAGE_SIZE = 1000;
+const MAX_EVENT_ATTENDANCE_ROWS = 1000;
+const DIRECTORY_IN_CHUNK_SIZE = 200;
+const DIRECTORY_COLUMNS = 'id, full_name, college, prn, branch, year, builder_id';
+
+interface DirectoryIndex {
+  byId: Map<string, RawDirectoryRow>;
+  byPrn: Map<string, RawDirectoryRow>;
+  byBuilderId: Map<string, RawDirectoryRow>;
+}
+
 function nonBlank(value: string | null | undefined): string | null {
   if (typeof value !== 'string') {
     return null;
   }
   const trimmed = value.trim();
   return trimmed.length > 0 ? trimmed : null;
+}
+
+function normalizePrn(value: string | null | undefined): string | null {
+  const cleaned = nonBlank(value);
+  if (!cleaned) {
+    return null;
+  }
+  const normalized = cleaned.toUpperCase();
+  return normalized === 'N/A' ? null : normalized;
+}
+
+function normalizeBuilderId(value: string | null | undefined): string | null {
+  const cleaned = nonBlank(value);
+  return cleaned ? cleaned.toLowerCase() : null;
+}
+
+function chunkValues(values: ReadonlyArray<string>, size: number): string[][] {
+  const chunks: string[][] = [];
+  for (let i = 0; i < values.length; i += size) {
+    chunks.push(values.slice(i, i + size));
+  }
+  return chunks;
 }
 
 function toEventOption(event: RawEventRow, attendanceCount: number): EventOption {
@@ -127,45 +160,105 @@ function toEventOption(event: RawEventRow, attendanceCount: number): EventOption
   };
 }
 
-function buildLookupMap(rows: ReadonlyArray<RawDirectoryRow>): Map<string, RawDirectoryRow> {
-  const map = new Map<string, RawDirectoryRow>();
+function buildDirectoryIndex(rows: ReadonlyArray<RawDirectoryRow>): DirectoryIndex {
+  const byId = new Map<string, RawDirectoryRow>();
+  const byPrn = new Map<string, RawDirectoryRow>();
+  const byBuilderId = new Map<string, RawDirectoryRow>();
+
   for (const entry of rows) {
-    if (entry.id) {
-      map.set(entry.id, entry);
+    const id = nonBlank(entry.id);
+    if (id && !byId.has(id)) {
+      byId.set(id, entry);
     }
-    if (entry.prn && entry.prn !== 'N/A') {
-      map.set(entry.prn, entry);
+    const prn = normalizePrn(entry.prn);
+    if (prn && !byPrn.has(prn)) {
+      byPrn.set(prn, entry);
     }
-    if (entry.builder_id) {
-      map.set(entry.builder_id.toLowerCase().trim(), entry);
+    const builderId = normalizeBuilderId(entry.builder_id);
+    if (builderId && !byBuilderId.has(builderId)) {
+      byBuilderId.set(builderId, entry);
     }
   }
-  return map;
+
+  return { byId, byPrn, byBuilderId };
 }
 
-function findDirectoryMatch(
+function resolveDirectoryEntry(
   row: RawAttendanceRow,
-  map: Map<string, RawDirectoryRow>
+  attendeeIndex: DirectoryIndex,
+  profileIndex: DirectoryIndex
 ): RawDirectoryRow | undefined {
-  if (row.user_id) {
-    const byId = map.get(row.user_id);
-    if (byId) {
-      return byId;
+  const userId = nonBlank(row.user_id);
+  if (userId) {
+    const match = attendeeIndex.byId.get(userId) ?? profileIndex.byId.get(userId);
+    if (match) {
+      return match;
     }
   }
-  if (row.prn && row.prn !== 'N/A') {
-    const byPrn = map.get(row.prn);
-    if (byPrn) {
-      return byPrn;
+
+  const prn = normalizePrn(row.prn);
+  if (prn) {
+    const match = attendeeIndex.byPrn.get(prn) ?? profileIndex.byPrn.get(prn);
+    if (match) {
+      return match;
     }
   }
-  if (row.builder_id) {
-    const byBuilderId = map.get(row.builder_id.toLowerCase().trim());
-    if (byBuilderId) {
-      return byBuilderId;
+
+  const builderId = normalizeBuilderId(row.builder_id);
+  if (builderId) {
+    const match =
+      attendeeIndex.byBuilderId.get(builderId) ?? profileIndex.byBuilderId.get(builderId);
+    if (match) {
+      return match;
     }
   }
+
   return undefined;
+}
+
+async function fetchDirectoryRows(
+  supabaseAdmin: ReturnType<typeof getSupabaseAdmin>,
+  table: 'attendee_users' | 'profiles',
+  keys: {
+    userIds: ReadonlyArray<string>;
+    prns: ReadonlyArray<string>;
+    builderIds: ReadonlyArray<string>;
+  }
+): Promise<{ rows: RawDirectoryRow[]; error?: string }> {
+  const queries: Array<{ column: 'id' | 'prn' | 'builder_id'; values: string[] }> = [];
+  for (const chunk of chunkValues(keys.userIds, DIRECTORY_IN_CHUNK_SIZE)) {
+    queries.push({ column: 'id', values: chunk });
+  }
+  for (const chunk of chunkValues(keys.prns, DIRECTORY_IN_CHUNK_SIZE)) {
+    queries.push({ column: 'prn', values: chunk });
+  }
+  for (const chunk of chunkValues(keys.builderIds, DIRECTORY_IN_CHUNK_SIZE)) {
+    queries.push({ column: 'builder_id', values: chunk });
+  }
+
+  if (queries.length === 0) {
+    return { rows: [] };
+  }
+
+  const results = await Promise.all(
+    queries.map(({ column, values }) =>
+      supabaseAdmin.from(table).select(DIRECTORY_COLUMNS).in(column, values)
+    )
+  );
+
+  const byId = new Map<string, RawDirectoryRow>();
+  for (const { data, error } of results) {
+    if (error) {
+      return { rows: [], error: error.message };
+    }
+    for (const row of (data ?? []) as RawDirectoryRow[]) {
+      if (row.id) {
+        byId.set(row.id, row);
+      }
+    }
+  }
+
+  return { rows: Array.from(byId.values()) };
 }
 
 function getErrorMessage(err: unknown, fallback: string): string {
@@ -195,19 +288,30 @@ export async function getCertificateEventsAction(): Promise<{
       return { events: [], error: eventsError.message };
     }
 
-    const { data: attendanceData, error: attendanceError } = await supabaseAdmin
-      .from('event_attendance')
-      .select('event_id');
-
-    if (attendanceError) {
-      return { events: [], error: attendanceError.message };
-    }
-
     const counts = new Map<string, number>();
-    for (const row of (attendanceData ?? []) as RawAttendanceEventIdRow[]) {
-      if (row.event_id) {
-        counts.set(row.event_id, (counts.get(row.event_id) ?? 0) + 1);
+    let from = 0;
+    while (true) {
+      const { data: attendanceData, error: attendanceError } = await supabaseAdmin
+        .from('event_attendance')
+        .select('event_id')
+        .order('id', { ascending: true })
+        .range(from, from + ATTENDANCE_PAGE_SIZE - 1);
+
+      if (attendanceError) {
+        return { events: [], error: attendanceError.message };
       }
+
+      const chunk = (attendanceData ?? []) as RawAttendanceEventIdRow[];
+      for (const row of chunk) {
+        if (row.event_id) {
+          counts.set(row.event_id, (counts.get(row.event_id) ?? 0) + 1);
+        }
+      }
+
+      if (chunk.length < ATTENDANCE_PAGE_SIZE) {
+        break;
+      }
+      from += ATTENDANCE_PAGE_SIZE;
     }
 
     const events = ((eventsData ?? []) as RawEventRow[]).map((event) =>
@@ -229,6 +333,10 @@ export async function fetchEventAttendanceRosterAction(eventId: string): Promise
     const authCheck = await verifyCertificatePrivilege();
     if (!authCheck.authorized) {
       return { rows: [], error: authCheck.error };
+    }
+
+    if (typeof eventId !== 'string') {
+      return { rows: [], error: 'Please select a valid event.' };
     }
 
     const trimmedEventId = eventId.trim();
@@ -257,13 +365,22 @@ export async function fetchEventAttendanceRosterAction(eventId: string): Promise
       .from('event_attendance')
       .select('id, user_id, prn, builder_id, student_name, college, branch, year, scanned_at')
       .eq('event_id', trimmedEventId)
-      .order('scanned_at', { ascending: true });
+      .order('scanned_at', { ascending: true })
+      .range(0, MAX_EVENT_ATTENDANCE_ROWS);
 
     if (attendanceError) {
       return { rows: [], error: attendanceError.message };
     }
 
     const attendanceRows = (attendanceData ?? []) as RawAttendanceRow[];
+    if (attendanceRows.length > MAX_EVENT_ATTENDANCE_ROWS) {
+      return {
+        rows: [],
+        error:
+          'This event has more than 1,000 attendance records; batching above 1,000 is not supported yet.',
+      };
+    }
+
     if (attendanceRows.length === 0) {
       return {
         event: toEventOption(rawEvent, 0),
@@ -271,27 +388,54 @@ export async function fetchEventAttendanceRosterAction(eventId: string): Promise
       };
     }
 
-    const [{ data: attendeeData }, { data: profileData }] = await Promise.all([
-      supabaseAdmin
-        .from('attendee_users')
-        .select('id, full_name, college, prn, branch, year, builder_id'),
-      supabaseAdmin
-        .from('profiles')
-        .select('id, full_name, college, prn, branch, year, builder_id'),
+    const userIdSet = new Set<string>();
+    const prnSet = new Set<string>();
+    const builderIdSet = new Set<string>();
+
+    for (const row of attendanceRows) {
+      const userId = nonBlank(row.user_id);
+      if (userId) {
+        userIdSet.add(userId);
+      }
+      const prn = normalizePrn(row.prn);
+      if (prn) {
+        prnSet.add(prn);
+      }
+      const builderId = normalizeBuilderId(row.builder_id);
+      if (builderId) {
+        builderIdSet.add(builderId);
+      }
+    }
+
+    const lookupKeys = {
+      userIds: Array.from(userIdSet),
+      prns: Array.from(prnSet),
+      builderIds: Array.from(builderIdSet),
+    };
+
+    const [attendeeResult, profileResult] = await Promise.all([
+      fetchDirectoryRows(supabaseAdmin, 'attendee_users', lookupKeys),
+      fetchDirectoryRows(supabaseAdmin, 'profiles', lookupKeys),
     ]);
 
-    const attendeeMap = buildLookupMap((attendeeData ?? []) as RawDirectoryRow[]);
-    const profileMap = buildLookupMap((profileData ?? []) as RawDirectoryRow[]);
+    if (attendeeResult.error) {
+      return { rows: [], error: attendeeResult.error };
+    }
+    if (profileResult.error) {
+      return { rows: [], error: profileResult.error };
+    }
+
+    const attendeeIndex = buildDirectoryIndex(attendeeResult.rows);
+    const profileIndex = buildDirectoryIndex(profileResult.rows);
 
     const rows: PostgresAttendeeRow[] = attendanceRows.map((row) => {
-      const directoryEntry =
-        findDirectoryMatch(row, attendeeMap) ?? findDirectoryMatch(row, profileMap);
+      const directoryEntry = resolveDirectoryEntry(row, attendeeIndex, profileIndex);
 
       return {
         id: row.id,
         student_name: nonBlank(directoryEntry?.full_name) ?? nonBlank(row.student_name) ?? '',
-        prn: row.prn ?? directoryEntry?.prn ?? null,
-        builder_id: row.builder_id ?? directoryEntry?.builder_id ?? null,
+        prn: nonBlank(directoryEntry?.prn) ?? nonBlank(row.prn),
+        builder_id: nonBlank(directoryEntry?.builder_id) ?? nonBlank(row.builder_id),
         branch: nonBlank(directoryEntry?.branch) ?? nonBlank(row.branch),
         year: nonBlank(directoryEntry?.year) ?? nonBlank(row.year),
         college: nonBlank(directoryEntry?.college) ?? nonBlank(row.college),

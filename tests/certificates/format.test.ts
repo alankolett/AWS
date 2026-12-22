@@ -99,6 +99,26 @@ describe('nextUniqueFileName', () => {
     expect(nextUniqueFileName('???', seen)).toBe('certificate');
     expect(nextUniqueFileName('', seen)).toBe('certificate-2');
   });
+
+  it('prevents collisions when a roster contains a literal numbered suffix', () => {
+    const seen = new Map<string, number>();
+    const results = [
+      nextUniqueFileName('Aarav Mehta', seen),
+      nextUniqueFileName('Aarav Mehta', seen),
+      nextUniqueFileName('Aarav Mehta-2', seen),
+    ];
+    expect(new Set(results).size).toBe(3);
+    expect(results).toEqual(['Aarav Mehta', 'Aarav Mehta-2', 'Aarav Mehta-2-2']);
+
+    const reverseSeen = new Map<string, number>();
+    const reverseResults = [
+      nextUniqueFileName('Aarav Mehta', reverseSeen),
+      nextUniqueFileName('Aarav Mehta-2', reverseSeen),
+      nextUniqueFileName('Aarav Mehta', reverseSeen),
+    ];
+    expect(new Set(reverseResults).size).toBe(3);
+    expect(reverseResults).toEqual(['Aarav Mehta', 'Aarav Mehta-2', 'Aarav Mehta-3']);
+  });
 });
 
 describe('slugifyBatchName', () => {

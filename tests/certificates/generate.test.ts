@@ -8,11 +8,14 @@ import type {
 } from '@/lib/certificates/types';
 import {
   FONT_OPTIONS,
+  availableWeightsForFont,
   createStaticTextLayer,
   defaultNameStyle,
   defaultTextLayers,
+  ensureCertificateFonts,
   fittedFontSize,
   fontUsesSingleWeight,
+  normalizeFontWeight,
   resolveLayerText,
 } from '@/lib/certificates/canvas';
 import {
@@ -62,6 +65,7 @@ function createMock2DContext(measureWidth?: (text: string, font: string) => numb
     textBaseline: 'alphabetic',
     save: vi.fn(),
     restore: vi.fn(),
+    clearRect: vi.fn(),
     drawImage: vi.fn(),
     fillText: vi.fn(),
     measureText: vi.fn((text: string) => ({
@@ -226,6 +230,46 @@ describe('certificate canvas helpers', () => {
       style.fontSize,
     );
   });
+
+  it('normalizes unsupported font weights to valid imported weights', () => {
+    expect(availableWeightsForFont('Libre Baskerville')).toEqual([400, 700]);
+    expect(normalizeFontWeight('Libre Baskerville', 600)).toBe(700);
+    expect(normalizeFontWeight('Libre Baskerville', 400)).toBe(400);
+    expect(normalizeFontWeight('Libre Baskerville', 700)).toBe(700);
+    expect(normalizeFontWeight('Great Vibes', 600)).toBe(400);
+    expect(normalizeFontWeight('Cinzel', 600)).toBe(600);
+  });
+
+  it('passes extended Latin sample text and normalized weights to document.fonts.load', async () => {
+    const originalFonts = Object.getOwnPropertyDescriptor(document, 'fonts');
+    const loadMock = vi.fn().mockResolvedValue([]);
+    Object.defineProperty(document, 'fonts', {
+      configurable: true,
+      value: { load: loadMock },
+    });
+
+    try {
+      const base = defaultTextLayers(1600)[0];
+      await ensureCertificateFonts([
+        { ...base, id: 'l1', fontFamily: 'Libre Baskerville', fontWeight: 600, visible: true },
+        { ...base, id: 'l2', fontFamily: 'Libre Baskerville', fontWeight: 700, visible: true },
+        { ...base, id: 'l3', fontFamily: 'Cinzel', fontWeight: 600, visible: false },
+      ]);
+
+      expect(loadMock).toHaveBeenCalledTimes(1);
+      expect(loadMock).toHaveBeenCalledWith(
+        expect.stringContaining('700'),
+        'Certificate José Renée Łukasz',
+      );
+      expect(loadMock.mock.calls[0]?.[0]).toContain('"Libre Baskerville"');
+    } finally {
+      if (originalFonts) {
+        Object.defineProperty(document, 'fonts', originalFonts);
+      } else {
+        delete (document as { fonts?: unknown }).fonts;
+      }
+    }
+  });
 });
 
 describe('generateBatch', () => {
@@ -348,6 +392,97 @@ describe('generateBatch', () => {
 
     expect(caught).toBeInstanceOf(DOMException);
     expect((caught as DOMException).name).toBe('AbortError');
+  });
+
+  it('rejects with AbortError when cancelled during zip.generateAsync', async () => {
+    const controller = new AbortController();
+    const generateSpy = vi
+      .spyOn(JSZip.prototype, 'generateAsync')
+      .mockImplementation(async () => {
+        controller.abort();
+        return new Blob(['zip'], { type: 'application/zip' });
+      });
+
+    let caught: unknown;
+    try {
+      await generateBatch({
+        template: createMockTemplate(),
+        names: ['Aarav Mehta'],
+        layers: defaultTextLayers(1600),
+        format: 'pdf-zip',
+        signal: controller.signal,
+      });
+    } catch (error) {
+      caught = error;
+    }
+
+    expect(generateSpy).toHaveBeenCalledTimes(1);
+    expect(caught).toBeInstanceOf(DOMException);
+    expect((caught as DOMException).name).toBe('AbortError');
+  });
+
+  it('reuses a single offscreen canvas across the batch and zeroes its backing store on completion and error', async () => {
+    const renderedCanvases: HTMLCanvasElement[] = [];
+    const originalCreateElement = document.createElement.bind(document);
+    // Warm measurementCanvas before spying so createElement('canvas') counts only batch workCanvas.
+    fittedFontSize('Warm', defaultNameStyle(1600), 1600);
+
+    const createElementSpy = vi
+      .spyOn(document, 'createElement')
+      .mockImplementation((tagName: string, options?: ElementCreationOptions) =>
+        originalCreateElement(tagName, options),
+      );
+
+    vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockImplementation(function (
+      this: HTMLCanvasElement,
+    ) {
+      renderedCanvases.push(this);
+      return 'data:image/jpeg;base64,/9j/mock';
+    });
+
+    await generateBatch({
+      template: createMockTemplate(),
+      names: ['One', 'Two', 'Three', 'Four'],
+      layers: defaultTextLayers(1600),
+      format: 'pdf-zip',
+    });
+
+    const createdCanvasCalls = createElementSpy.mock.calls.filter(
+      (args) => args[0].toLowerCase() === 'canvas',
+    );
+    expect(createdCanvasCalls).toHaveLength(1);
+    expect(renderedCanvases).toHaveLength(4);
+    expect(new Set(renderedCanvases).size).toBe(1);
+    expect(renderedCanvases[0].width).toBe(0);
+    expect(renderedCanvases[0].height).toBe(0);
+
+    // Also verify zeroing when an error occurs mid-loop
+    const errorCanvases: HTMLCanvasElement[] = [];
+    let callCount = 0;
+    vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockImplementation(function (
+      this: HTMLCanvasElement,
+    ) {
+      errorCanvases.push(this);
+      callCount += 1;
+      if (callCount === 2) {
+        throw new Error('encode boom');
+      }
+      return 'data:image/jpeg;base64,/9j/mock';
+    });
+
+    await expect(
+      generateBatch({
+        template: createMockTemplate(),
+        names: ['One', 'Two', 'Three'],
+        layers: defaultTextLayers(1600),
+        format: 'pdf-zip',
+      }),
+    ).rejects.toThrow('encode boom');
+
+    expect(errorCanvases).toHaveLength(2);
+    expect(errorCanvases[0]).toBe(errorCanvases[1]);
+    expect(errorCanvases[0].width).toBe(0);
+    expect(errorCanvases[0].height).toBe(0);
   });
 });
 

@@ -5,7 +5,7 @@ export interface FontOption {
   value: CertificateFont;
   label: string;
   character: string;
-  singleWeight?: true;
+  availableWeights: readonly (400 | 600 | 700)[];
 }
 
 export const FONT_OPTIONS: readonly FontOption[] = [
@@ -13,62 +13,69 @@ export const FONT_OPTIONS: readonly FontOption[] = [
     value: 'Cinzel',
     label: 'Cinzel',
     character: 'Classical engraved capitals',
+    availableWeights: [400, 600, 700],
   },
   {
     value: 'Libre Baskerville',
     label: 'Libre Baskerville',
     character: 'Formal editorial serif',
+    availableWeights: [400, 700],
   },
   {
     value: 'Great Vibes',
     label: 'Great Vibes',
     character: 'Flowing calligraphic script',
-    singleWeight: true,
+    availableWeights: [400],
   },
   {
     value: 'Montserrat Variable',
     label: 'Montserrat',
     character: 'Clean geometric sans',
+    availableWeights: [400, 600, 700],
   },
   {
     value: 'Alex Brush',
     label: 'Alex Brush',
     character: 'Refined brush script',
-    singleWeight: true,
+    availableWeights: [400],
   },
   {
     value: 'Bebas Neue',
     label: 'Bebas Neue',
     character: 'Tall condensed display',
-    singleWeight: true,
+    availableWeights: [400],
   },
   {
     value: 'Marcellus',
     label: 'Marcellus',
     character: 'Sculpted Roman serif',
-    singleWeight: true,
+    availableWeights: [400],
   },
   {
     value: 'Sacramento',
     label: 'Sacramento',
     character: 'Delicate monoline signature',
-    singleWeight: true,
+    availableWeights: [400],
   },
   {
     value: 'Caveat Variable',
     label: 'Caveat',
     character: 'Expressive handwritten ink',
+    availableWeights: [400, 600, 700],
   },
   {
     value: 'Unbounded Variable',
     label: 'Unbounded',
     character: 'Wide modern geometric',
+    availableWeights: [400, 600, 700],
   },
 ] as const;
 
-const SINGLE_WEIGHT_FONTS = new Set<CertificateFont>(
-  FONT_OPTIONS.filter((option) => option.singleWeight).map((option) => option.value),
+const FONT_OPTION_MAP = new Map<CertificateFont, FontOption>(
+  FONT_OPTIONS.map((option) => [option.value, option]),
 );
+
+const FONT_PRELOAD_SAMPLE = 'Certificate José Renée Łukasz';
 
 const FONT_FALLBACKS: Record<CertificateFont, string> = {
   Cinzel: 'serif',
@@ -103,12 +110,32 @@ function getMeasurementContext(): CanvasRenderingContext2D | null {
   return measurementCanvas.getContext('2d');
 }
 
+export function availableWeightsForFont(
+  font: CertificateFont,
+): readonly (400 | 600 | 700)[] {
+  return FONT_OPTION_MAP.get(font)?.availableWeights ?? [400];
+}
+
 export function fontUsesSingleWeight(font: CertificateFont): boolean {
-  return SINGLE_WEIGHT_FONTS.has(font);
+  return availableWeightsForFont(font).length <= 1;
+}
+
+export function normalizeFontWeight(
+  font: CertificateFont,
+  weight: 400 | 600 | 700,
+): 400 | 600 | 700 {
+  const weights = availableWeightsForFont(font);
+  if (weights.includes(weight)) {
+    return weight;
+  }
+  if (weight >= 600 && weights.includes(700)) {
+    return 700;
+  }
+  return weights[0] ?? 400;
 }
 
 function effectiveWeight(style: NameStyle): 400 | 600 | 700 {
-  return fontUsesSingleWeight(style.fontFamily) ? 400 : style.fontWeight;
+  return normalizeFontWeight(style.fontFamily, style.fontWeight);
 }
 
 function formatCanvasFont(style: NameStyle, fontSize: number): string {
@@ -160,7 +187,7 @@ export async function ensureCertificateFont(style: NameStyle): Promise<void> {
     return;
   }
 
-  await document.fonts.load(formatCanvasFont(style, style.fontSize));
+  await document.fonts.load(formatCanvasFont(style, style.fontSize), FONT_PRELOAD_SAMPLE);
 }
 
 export async function ensureCertificateFonts(
@@ -189,7 +216,9 @@ export async function ensureCertificateFonts(
   }
 
   await Promise.all(
-    Array.from(uniqueSpecs.values(), (spec) => document.fonts.load(spec)),
+    Array.from(uniqueSpecs.values(), (spec) =>
+      document.fonts.load(spec, FONT_PRELOAD_SAMPLE),
+    ),
   );
 }
 
@@ -260,16 +289,22 @@ export function renderCertificateCanvas(
   image: HTMLImageElement,
   participantName: string,
   layers: readonly TextLayer[],
+  targetCanvas?: HTMLCanvasElement,
 ): HTMLCanvasElement {
-  const canvas = document.createElement('canvas');
-  canvas.width = image.naturalWidth;
-  canvas.height = image.naturalHeight;
+  const canvas = targetCanvas ?? document.createElement('canvas');
+  if (canvas.width !== image.naturalWidth) {
+    canvas.width = image.naturalWidth;
+  }
+  if (canvas.height !== image.naturalHeight) {
+    canvas.height = image.naturalHeight;
+  }
 
   const context = canvas.getContext('2d', { alpha: false });
   if (!context) {
     throw new Error('Could not initialize the 2D canvas renderer.');
   }
 
+  context.clearRect(0, 0, canvas.width, canvas.height);
   context.drawImage(image, 0, 0, canvas.width, canvas.height);
 
   for (const layer of layers) {
