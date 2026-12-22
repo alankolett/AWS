@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useMemo } from 'react';
+import Link from 'next/link';
 import {
   Users,
   Search,
@@ -18,6 +19,7 @@ import {
   UserCheck,
   QrCode,
   Trash2,
+  BadgeCheck,
 } from 'lucide-react';
 import { AttendeeUser, EventSession, EventAttendanceRecord } from '@/lib/types';
 import {
@@ -611,18 +613,30 @@ export default function OpsUsersManagementPage() {
               </div>
             </div>
 
-            <button
-              onClick={handleDownloadCsv}
-              disabled={exportingCsv || attendanceRecords.length === 0}
-              className="h-10 px-5 rounded-xl bg-gradient-to-r from-[#ff9900] to-[#ffaa00] text-[#080b10] font-bold text-xs font-mono flex items-center justify-center gap-2 transition-all hover:shadow-[0_0_15px_rgba(255,153,0,0.3)] disabled:opacity-40"
-            >
-              {exportingCsv ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
-              ) : (
-                <Download className="w-4 h-4" />
+            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+              {selectedEventId && (
+                <Link
+                  href={`/ops/console/certificates?eventId=${encodeURIComponent(selectedEventId)}`}
+                  className="h-10 px-4 rounded-xl bg-[#080b10] border border-[#ff9900]/40 text-[#ff9900] hover:border-[#ff9900] hover:bg-[#ff9900]/10 font-bold text-xs font-mono inline-flex items-center justify-center gap-2 transition-all"
+                >
+                  <BadgeCheck className="w-4 h-4" />
+                  <span>Generate Certificates</span>
+                </Link>
               )}
-              <span>Export Verified CSV ({attendanceRecords.length})</span>
-            </button>
+
+              <button
+                onClick={handleDownloadCsv}
+                disabled={exportingCsv || attendanceRecords.length === 0}
+                className="h-10 px-5 rounded-xl bg-gradient-to-r from-[#ff9900] to-[#ffaa00] text-[#080b10] font-bold text-xs font-mono flex items-center justify-center gap-2 transition-all hover:shadow-[0_0_15px_rgba(255,153,0,0.3)] disabled:opacity-40"
+              >
+                {exportingCsv ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Download className="w-4 h-4" />
+                )}
+                <span>Export Verified CSV ({attendanceRecords.length})</span>
+              </button>
+            </div>
           </div>
 
           {/* Attendance Records Table */}

@@ -15,6 +15,7 @@ import {
   LogOut,
   Sparkles,
   Award,
+  BadgeCheck,
   MessageSquare,
   QrCode,
   UserCheck
@@ -127,6 +128,7 @@ export default function OpsConsoleLayout({
         { label: 'Home CMS', href: '/ops/console/home', icon: Layout },
         { label: 'Events Manager', href: '/ops/console/events', icon: Calendar },
         { label: 'User Directory', href: '/ops/console/users', icon: UserCheck },
+        { label: 'Certificates', href: '/ops/console/certificates', icon: BadgeCheck },
         { label: 'Scanner PWA', href: '/ops/scanner', icon: QrCode },
         { label: 'Team & Domains', href: '/ops/console/team', icon: Users },
         { label: 'Founder Story', href: '/ops/console/founder', icon: Award },
@@ -137,6 +139,7 @@ export default function OpsConsoleLayout({
     : [
         { label: 'Scanner PWA', href: '/ops/scanner', icon: QrCode },
         { label: 'Events (View)', href: '/ops/console/events', icon: Calendar },
+        { label: 'Certificates', href: '/ops/console/certificates', icon: BadgeCheck },
         { label: 'My Profile', href: '/ops/console/my-profile', icon: User },
       ];
 
