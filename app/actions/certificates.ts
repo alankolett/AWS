@@ -252,8 +252,9 @@ async function fetchDirectoryRows(
       return { rows: [], error: error.message };
     }
     for (const row of (data ?? []) as RawDirectoryRow[]) {
-      if (row.id) {
-        byId.set(row.id, row);
+      const id = nonBlank(row.id);
+      if (id) {
+        byId.set(id, row);
       }
     }
   }
@@ -397,13 +398,23 @@ export async function fetchEventAttendanceRosterAction(eventId: string): Promise
       if (userId) {
         userIdSet.add(userId);
       }
-      const prn = normalizePrn(row.prn);
-      if (prn) {
-        prnSet.add(prn);
+      const normalizedPrn = normalizePrn(row.prn);
+      if (normalizedPrn) {
+        if (row.prn && row.prn.length > 0) {
+          prnSet.add(row.prn);
+        }
+        prnSet.add(row.prn!.trim());
+        prnSet.add(normalizedPrn);
+        prnSet.add(normalizedPrn.toLowerCase());
       }
-      const builderId = normalizeBuilderId(row.builder_id);
-      if (builderId) {
-        builderIdSet.add(builderId);
+      const normalizedBuilderId = normalizeBuilderId(row.builder_id);
+      if (normalizedBuilderId) {
+        if (row.builder_id && row.builder_id.length > 0) {
+          builderIdSet.add(row.builder_id);
+        }
+        builderIdSet.add(row.builder_id!.trim());
+        builderIdSet.add(normalizedBuilderId);
+        builderIdSet.add(normalizedBuilderId.toUpperCase());
       }
     }
 

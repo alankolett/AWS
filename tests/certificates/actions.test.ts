@@ -598,9 +598,13 @@ describe('certificate server actions', () => {
       const attendeeCalls = admin.calls.filter((c) => c.table === 'attendee_users');
       expect(attendeeCalls.some((c) => c.inCalls.length > 0)).toBe(true);
       const prnInCall = attendeeCalls.find((c) => c.inCalls[0]?.[0] === 'prn');
-      expect(prnInCall?.inCalls[0]?.[1]).toEqual(['PRN001', 'PRN003']);
+      expect(prnInCall?.inCalls[0]?.[1]).toEqual(
+        expect.arrayContaining(['PRN001', 'prn001', 'PRN003', 'prn003']),
+      );
       const builderInCall = attendeeCalls.find((c) => c.inCalls[0]?.[0] === 'builder_id');
-      expect(builderInCall?.inCalls[0]?.[1]).toEqual(['bld-1', 'bld-2', 'bld-3']);
+      expect(builderInCall?.inCalls[0]?.[1]).toEqual(
+        expect.arrayContaining(['bld-1', 'BLD-1', 'bld-2', 'BLD-2', 'bld-3', 'BLD-3']),
+      );
     });
 
     it('rejects events with more than 1,000 attendance records', async () => {
