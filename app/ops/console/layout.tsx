@@ -194,15 +194,15 @@ export default function OpsConsoleLayout({
           onClick={onNavigate}
           title={collapsed ? item.label : undefined}
           aria-current={isActive ? 'page' : undefined}
-          className={`flex items-center rounded-lg text-xs font-mono transition-all ${
-            collapsed ? 'justify-center px-2 py-2.5' : 'gap-2.5 px-3 py-2'
+          className={`flex items-center rounded-lg text-sm font-mono transition-all ${
+            collapsed ? 'justify-center px-2 py-3' : 'gap-3 px-3.5 py-2.5'
           } ${
             isActive
               ? 'bg-[#ff9900]/10 text-white font-bold border border-[#ff9900]/30 shadow-sm'
               : 'text-slate-400 hover:text-white hover:bg-white/[0.04] border border-transparent'
           }`}
         >
-          <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-[#ff9900]' : 'text-slate-400'}`} />
+          <Icon className={`w-5 h-5 shrink-0 ${isActive ? 'text-[#ff9900]' : 'text-slate-400'}`} />
           {!collapsed && <span className="truncate">{item.label}</span>}
         </Link>
       );
@@ -211,49 +211,49 @@ export default function OpsConsoleLayout({
   return (
     <div className="min-h-screen bg-[#080b10] text-[#f1f5f9] flex flex-col w-full selection:bg-[#ff9900]/30 selection:text-white">
       {/* Compact Top Utility Bar */}
-      <header className="sticky top-0 z-50 w-full h-14 bg-[#0f141c]/95 backdrop-blur-md border-b border-white/[0.08] px-3 sm:px-5 flex items-center justify-between gap-3">
+      <header className="sticky top-0 z-50 w-full h-16 bg-[#0f141c]/95 backdrop-blur-md border-b border-white/[0.08] px-3 sm:px-5 flex items-center justify-between gap-3">
         {/* Left: Sidebar Toggle + Brand & Badge */}
-        <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+        <div className="flex items-center gap-3 min-w-0">
           <button
             type="button"
             onClick={() => setMobileMenuOpen((prev) => !prev)}
-            className="md:hidden inline-flex items-center justify-center w-9 h-9 rounded-lg border border-white/[0.1] bg-white/[0.03] text-slate-300 hover:text-white hover:bg-white/[0.08] transition-colors"
+            className="md:hidden inline-flex items-center justify-center w-10 h-10 rounded-lg border border-white/[0.1] bg-white/[0.03] text-slate-300 hover:text-white hover:bg-white/[0.08] transition-colors"
             aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
             aria-expanded={mobileMenuOpen}
           >
-            {mobileMenuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
+            {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
           </button>
 
           <button
             type="button"
             onClick={toggleSidebar}
-            className="hidden md:inline-flex items-center justify-center w-8 h-8 rounded-lg border border-white/[0.1] bg-white/[0.03] text-slate-300 hover:text-[#ff9900] hover:border-[#ff9900]/40 hover:bg-[#ff9900]/10 transition-colors shrink-0"
+            className="hidden md:inline-flex items-center justify-center w-9 h-9 rounded-lg border border-white/[0.1] bg-white/[0.03] text-slate-300 hover:text-[#ff9900] hover:border-[#ff9900]/40 hover:bg-[#ff9900]/10 transition-colors shrink-0"
             aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
             title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
           >
             {sidebarCollapsed ? (
-              <PanelLeftOpen className="w-4 h-4" />
+              <PanelLeftOpen className="w-5 h-5" />
             ) : (
-              <PanelLeftClose className="w-4 h-4" />
+              <PanelLeftClose className="w-5 h-5" />
             )}
           </button>
 
-          <Link href="/ops/console" className="flex items-center gap-2.5 group min-w-0">
-            <div className="h-8 px-2 rounded-md bg-[#080b10] border border-white/[0.15] flex items-center justify-center shrink-0">
-              <AwsLogo className="w-8 h-auto" variant="dual" />
+          <Link href="/ops/console" className="flex items-center gap-3 group min-w-0">
+            <div className="h-10 px-2.5 rounded-lg bg-[#080b10] border border-white/[0.15] flex items-center justify-center shrink-0">
+              <AwsLogo className="w-10 h-auto" variant="dual" />
             </div>
             <div className="flex flex-col min-w-0">
-              <span className="font-bold text-sm tracking-tight text-white group-hover:text-[#ff9900] transition-colors font-sans truncate">
+              <span className="font-bold text-base tracking-tight text-white group-hover:text-[#ff9900] transition-colors font-sans truncate">
                 SBG Ops Console
               </span>
-              <span className="hidden sm:block text-[10px] font-mono text-slate-400 truncate">
+              <span className="hidden sm:block text-xs font-mono text-slate-400 truncate">
                 SSPU Chapter Engine
               </span>
             </div>
           </Link>
 
           <span
-            className={`text-[10px] font-mono px-2 py-0.5 rounded font-bold uppercase shrink-0 ${
+            className={`text-[11px] font-mono px-2.5 py-0.5 rounded font-bold uppercase shrink-0 ${
               isAdmin
                 ? 'bg-[#ff9900]/20 text-[#ff9900] border border-[#ff9900]/30'
                 : 'bg-[#00f0ff]/20 text-[#00f0ff] border border-[#00f0ff]/30'
@@ -268,11 +268,11 @@ export default function OpsConsoleLayout({
           <Link
             href="/home"
             target="_blank"
-            className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] text-xs font-mono text-slate-300 hover:text-white border border-white/[0.08] transition-colors"
+            className="hidden sm:flex items-center gap-2 px-3.5 py-2 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] text-sm font-mono text-slate-300 hover:text-white border border-white/[0.08] transition-colors"
             title="Open Public Website"
           >
             <span>Live Site</span>
-            <ExternalLink className="w-3.5 h-3.5 text-slate-400" />
+            <ExternalLink className="w-4 h-4 text-slate-400" />
           </Link>
 
           <button
@@ -280,29 +280,29 @@ export default function OpsConsoleLayout({
               await supabase.auth.signOut();
               router.push('/ops/auth');
             }}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-white/[0.1] text-xs font-mono text-slate-300 hover:text-white hover:bg-white/[0.05] transition-colors"
+            className="flex items-center gap-2 px-3.5 py-2 rounded-lg border border-white/[0.1] text-sm font-mono text-slate-300 hover:text-white hover:bg-white/[0.05] transition-colors"
           >
-            <LogOut className="w-3.5 h-3.5" />
+            <LogOut className="w-4 h-4" />
             <span className="hidden sm:inline">Sign Out</span>
           </button>
         </div>
       </header>
 
       {/* Body Shell: Vertical Left Sidebar + Main Content */}
-      <div className="flex flex-1 w-full min-h-[calc(100vh-3.5rem)]">
+      <div className="flex flex-1 w-full min-h-[calc(100vh-4rem)]">
         {/* Desktop Collapsible Left Sidebar */}
         <aside
-          className={`hidden md:flex flex-col shrink-0 bg-[#0f141c] border-r border-white/[0.08] sticky top-14 h-[calc(100vh-3.5rem)] transition-[width] duration-200 ease-in-out ${
-            sidebarCollapsed ? 'w-16' : 'w-60'
+          className={`hidden md:flex flex-col shrink-0 bg-[#0f141c] border-r border-white/[0.08] sticky top-16 h-[calc(100vh-4rem)] transition-[width] duration-200 ease-in-out ${
+            sidebarCollapsed ? 'w-[72px]' : 'w-64'
           }`}
         >
-          <div className="flex-1 overflow-y-auto px-2.5 py-4 space-y-1">
+          <div className="flex-1 overflow-y-auto px-2.5 py-4 space-y-1.5">
             {!sidebarCollapsed && (
-              <p className="px-3 pb-2 text-[10px] font-mono uppercase tracking-[0.14em] text-slate-500">
+              <p className="px-3.5 pb-2 text-[11px] font-mono uppercase tracking-[0.14em] text-slate-500">
                 Console Menu
               </p>
             )}
-            <nav className="space-y-1" aria-label="Ops Console Navigation">
+            <nav className="space-y-1.5" aria-label="Ops Console Navigation">
               {renderNavLinks(sidebarCollapsed)}
             </nav>
           </div>
@@ -312,19 +312,19 @@ export default function OpsConsoleLayout({
               <button
                 type="button"
                 onClick={toggleSidebar}
-                className="w-full flex items-center justify-center py-2 rounded-lg text-slate-400 hover:text-[#ff9900] hover:bg-white/[0.04] transition-colors"
+                className="w-full flex items-center justify-center py-2.5 rounded-lg text-slate-400 hover:text-[#ff9900] hover:bg-white/[0.04] transition-colors"
                 aria-label="Expand sidebar"
                 title="Expand sidebar"
               >
-                <PanelLeftOpen className="w-4 h-4" />
+                <PanelLeftOpen className="w-5 h-5" />
               </button>
             ) : (
-              <div className="flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg bg-[#080b10]/70 border border-white/[0.06]">
+              <div className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg bg-[#080b10]/70 border border-white/[0.06]">
                 <div className="min-w-0">
-                  <p className="text-xs font-medium text-white truncate">
+                  <p className="text-sm font-medium text-white truncate">
                     {user?.full_name || user?.email || 'Operator'}
                   </p>
-                  <p className="text-[10px] font-mono text-slate-400 truncate">
+                  <p className="text-xs font-mono text-slate-400 truncate">
                     {user?.email || (isAdmin ? 'admin' : 'member')}
                   </p>
                 </div>
@@ -335,7 +335,7 @@ export default function OpsConsoleLayout({
                   aria-label="Collapse sidebar"
                   title="Collapse sidebar"
                 >
-                  <PanelLeftClose className="w-3.5 h-3.5" />
+                  <PanelLeftClose className="w-4 h-4" />
                 </button>
               </div>
             )}
@@ -351,21 +351,21 @@ export default function OpsConsoleLayout({
               aria-hidden="true"
             />
             <aside className="relative z-10 w-64 max-w-[82vw] h-full bg-[#0f141c] border-r border-white/[0.1] flex flex-col shadow-2xl">
-              <div className="h-14 px-4 border-b border-white/[0.08] flex items-center justify-between">
-                <span className="text-xs font-mono uppercase tracking-[0.12em] text-slate-300">
+              <div className="h-16 px-4 border-b border-white/[0.08] flex items-center justify-between">
+                <span className="text-sm font-mono uppercase tracking-[0.12em] text-slate-300">
                   Console Menu
                 </span>
                 <button
                   type="button"
                   onClick={() => setMobileMenuOpen(false)}
-                  className="inline-flex items-center justify-center w-8 h-8 rounded-lg border border-white/[0.1] text-slate-300 hover:text-white hover:bg-white/[0.06] transition-colors"
+                  className="inline-flex items-center justify-center w-9 h-9 rounded-lg border border-white/[0.1] text-slate-300 hover:text-white hover:bg-white/[0.06] transition-colors"
                   aria-label="Close navigation menu"
                 >
-                  <X className="w-4 h-4" />
+                  <X className="w-5 h-5" />
                 </button>
               </div>
 
-              <nav className="flex-1 overflow-y-auto p-3 space-y-1" aria-label="Mobile Ops Console Navigation">
+              <nav className="flex-1 overflow-y-auto p-3 space-y-1.5" aria-label="Mobile Ops Console Navigation">
                 {renderNavLinks(false, () => setMobileMenuOpen(false))}
               </nav>
 
@@ -373,10 +373,10 @@ export default function OpsConsoleLayout({
                 <Link
                   href="/home"
                   target="_blank"
-                  className="flex items-center justify-between px-3 py-2 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] text-xs font-mono text-slate-300 hover:text-white border border-white/[0.08] transition-colors"
+                  className="flex items-center justify-between px-3.5 py-2.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] text-sm font-mono text-slate-300 hover:text-white border border-white/[0.08] transition-colors"
                 >
                   <span>Live Site</span>
-                  <ExternalLink className="w-3.5 h-3.5 text-slate-400" />
+                  <ExternalLink className="w-4 h-4 text-slate-400" />
                 </Link>
               </div>
             </aside>
