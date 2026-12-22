@@ -7,19 +7,33 @@
     "prebuild": "node -e \"try { require('fs').rmSync('.next', { recursive: true, force: true }); } catch (e) {}\"",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint"
+    "lint": "next lint",
+    "test": "vitest run"
   },
   "dependencies": {
+    "@fontsource-variable/caveat": "^5.3.1",
+    "@fontsource-variable/montserrat": "^5.3.1",
+    "@fontsource-variable/unbounded": "^5.3.1",
+    "@fontsource/alex-brush": "^5.3.1",
+    "@fontsource/bebas-neue": "^5.3.1",
+    "@fontsource/cinzel": "^5.3.1",
+    "@fontsource/great-vibes": "^5.3.1",
+    "@fontsource/libre-baskerville": "^5.3.1",
+    "@fontsource/marcellus": "^5.3.1",
+    "@fontsource/sacramento": "^5.3.1",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.117.2",
     "clsx": "^2.1.1",
     "framer-motion": "^11.15.0",
     "html-to-image": "^1.11.11",
+    "jspdf": "^4.2.1",
+    "jszip": "^3.10.2",
     "lucide-react": "^0.468.0",
     "next": "^14.2.20",
     "qrcode.react": "^4.2.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
+    "read-excel-file": "^9.3.32",
     "supabase": "^2.119.0",
     "tailwind-merge": "^2.6.0",
     "zustand": "^5.0.2"
@@ -29,8 +43,10 @@
     "@types/react": "^18.3.18",
     "@types/react-dom": "^18.3.5",
     "autoprefixer": "^10.4.20",
+    "jsdom": "^31.3.0",
     "postcss": "^8.4.49",
     "tailwindcss": "^3.4.17",
-    "typescript": "^5.7.2"
+    "typescript": "^5.7.2",
+    "vitest": "^5.1.2"
   }
 }
